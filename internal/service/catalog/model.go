@@ -71,10 +71,8 @@ type CodeLink struct {
 }
 
 type SyncStats struct {
-	Seen      int           `json:"seen"`
-	Upserted  int           `json:"upserted"`
-	Touched   int           `json:"touched"`
-	Unchanged int           `json:"unchanged"`
-	Deleted   int           `json:"deleted"`
-	Duration  time.Duration `json:"duration_ns"`
+	Seen      int `json:"seen"`
+	Upserted  int `json:"upserted"`
+	Unchanged int `json:"unchanged"`
+	Deleted   int `json:"deleted"`
 }
