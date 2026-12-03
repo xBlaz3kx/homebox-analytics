@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"errors"
+	"net/http"
 
 	"go.uber.org/zap"
 
@@ -13,23 +14,36 @@ import (
 
 var errInternal = errors.New("internal error")
 
-// toolError keeps errors the model can act on (invalid input, unknown item, not enough stock) and
-// hides everything else behind a generic message. The SDK turns the returned error into an
-// isError tool result.
-func (s *server) toolError(tool string, err error) error {
+type toolErrorer interface {
+	toolError(tool string, err error) error
+}
+
+// base is shared by both MCP servers.
+type base struct {
+	logger *zap.Logger
+}
+
+// toolError keeps errors the model can act on (invalid input, unknown item, not enough stock,
+// Homebox rejecting a request) and hides everything else behind a generic message. The SDK turns
+// the returned error into an isError tool result.
+func (b *base) toolError(tool string, err error) error {
 	var (
 		ledgerVE *ledger.ValidationError
 		chartVE  *analytics.ValidationError
 		inputVE  *inputError
+		apiErr   *homebox.APIError
 	)
 	switch {
+	case errors.As(err, &apiErr) && apiErr.StatusCode >= 400 && apiErr.StatusCode < 500 &&
+		apiErr.StatusCode != http.StatusUnauthorized && apiErr.StatusCode != http.StatusForbidden:
+		return err
 	case errors.As(err, &ledgerVE), errors.As(err, &chartVE), errors.As(err, &inputVE),
 		errors.Is(err, catalog.ErrEmptyQuery),
 		errors.Is(err, catalog.ErrNotFound), errors.Is(err, ledger.ErrNotFound), errors.Is(err, homebox.ErrNotFound),
 		errors.Is(err, ledger.ErrInsufficientQuantity):
 		return err
 	}
-	s.logger.Error("MCP tool failed", zap.String("tool", tool), zap.Error(err))
+	b.logger.Error("MCP tool failed", zap.String("tool", tool), zap.Error(err))
 	return errInternal
 }
 

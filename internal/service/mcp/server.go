@@ -21,7 +21,7 @@ import (
 	"github.com/xBlaz3kx/homebox-analytics/internal/service/scan"
 )
 
-//go:embed templates/*.tmpl
+//go:embed templates
 var templateFS embed.FS
 
 type Catalog interface {
@@ -64,9 +64,9 @@ type Deps struct {
 }
 
 type server struct {
+	base
 	deps    Deps
 	scanner *scan.Service
-	logger  *zap.Logger
 }
 
 // templateData is available to the instruction and tool description templates.
@@ -80,7 +80,7 @@ type templateData struct {
 
 // NewServer builds the MCP server with all inventory tools registered.
 func NewServer(cfg Config, deps Deps, logger *zap.Logger) (*sdk.Server, error) {
-	texts, err := renderTemplates(templateData{
+	texts, err := renderTemplates("templates", templateData{
 		CodeFields: cfg.CodeFields,
 		EventTypes: strs(ledger.EventPurchase, ledger.EventConsume, ledger.EventAdjust),
 		Metrics:    strs(analytics.MetricConsumed, analytics.MetricPurchased, analytics.MetricSpend, analytics.MetricQuantity, analytics.MetricEvents),
@@ -96,7 +96,7 @@ func NewServer(cfg Config, deps Deps, logger *zap.Logger) (*sdk.Server, error) {
 	})
 	srv.AddReceivingMiddleware(tracing())
 
-	s := &server{deps: deps, scanner: scan.NewService(deps.Catalog, deps.Ledger), logger: logger}
+	s := &server{base: base{logger: logger}, deps: deps, scanner: scan.NewService(deps.Catalog, deps.Ledger)}
 	if err := s.register(srv, texts); err != nil {
 		return nil, err
 	}
@@ -109,15 +109,19 @@ func NewHandler(cfg Config, deps Deps, logger *zap.Logger) (http.Handler, error)
 	if err != nil {
 		return nil, err
 	}
+	return streamableHandler(srv), nil
+}
+
+func streamableHandler(srv *sdk.Server) http.Handler {
 	return sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return srv }, &sdk.StreamableHTTPOptions{
 		Stateless:    true,
 		JSONResponse: true,
-	}), nil
+	})
 }
 
-// renderTemplates renders every embedded template, keyed by file name without extension.
-func renderTemplates(data templateData) (map[string]string, error) {
-	tmpl, err := template.New("").Funcs(template.FuncMap{"join": strings.Join}).ParseFS(templateFS, "templates/*.tmpl")
+// renderTemplates renders every embedded template in dir, keyed by file name without extension.
+func renderTemplates(dir string, data any) (map[string]string, error) {
+	tmpl, err := template.New("").Funcs(template.FuncMap{"join": strings.Join}).ParseFS(templateFS, dir+"/*.tmpl")
 	if err != nil {
 		return nil, fmt.Errorf("parse mcp templates: %w", err)
 	}

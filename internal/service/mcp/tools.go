@@ -97,7 +97,7 @@ func (s *server) register(srv *sdk.Server, texts map[string]string) error {
 }
 
 // addTool registers a typed tool whose description comes from the template of the same name.
-func addTool[In, Out any](s *server, srv *sdk.Server, texts map[string]string, spec toolSpec, h func(context.Context, In) (Out, error)) error {
+func addTool[In, Out any](s toolErrorer, srv *sdk.Server, texts map[string]string, spec toolSpec, h func(context.Context, In) (Out, error)) error {
 	desc, ok := texts[spec.name]
 	if !ok {
 		return fmt.Errorf("mcp: no description template for tool %q", spec.name)
@@ -151,6 +151,11 @@ func nonNil[T any](v []T) []T {
 // --- Homebox browsing ---
 
 func (s *server) searchItems(ctx context.Context, in searchItemsInput) (searchItemsOutput, error) {
+	return searchItems(ctx, s.deps.Homebox, in)
+}
+
+// searchItems lists Homebox items page by page; shared by both servers.
+func searchItems(ctx context.Context, hb Homebox, in searchItemsInput) (searchItemsOutput, error) {
 	if in.Page <= 0 {
 		in.Page = 1
 	}
@@ -159,7 +164,7 @@ func (s *server) searchItems(ctx context.Context, in searchItemsInput) (searchIt
 	}
 	in.PageSize = min(in.PageSize, maxPageSize)
 
-	page, err := s.deps.Homebox.ListEntities(ctx, homebox.ListOptions{Query: in.Query, TagIDs: in.TagIDs, Page: in.Page, PageSize: in.PageSize})
+	page, err := hb.ListEntities(ctx, homebox.ListOptions{Query: in.Query, TagIDs: in.TagIDs, Page: in.Page, PageSize: in.PageSize})
 	if err != nil {
 		return searchItemsOutput{}, err
 	}
@@ -188,7 +193,11 @@ func (s *server) getItem(ctx context.Context, in itemIDInput) (getItemOutput, er
 }
 
 func (s *server) listTags(ctx context.Context, _ emptyInput) (listTagsOutput, error) {
-	tags, err := s.deps.Homebox.ListTags(ctx)
+	return listTags(ctx, s.deps.Homebox)
+}
+
+func listTags(ctx context.Context, hb Homebox) (listTagsOutput, error) {
+	tags, err := hb.ListTags(ctx)
 	if err != nil {
 		return listTagsOutput{}, err
 	}

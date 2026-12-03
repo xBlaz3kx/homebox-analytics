@@ -28,6 +28,14 @@ type HTTP struct {
 
 // MCP serves the Model Context Protocol endpoint on the HTTP server.
 type MCP struct {
+	Enabled bool       `mapstructure:"enabled"`
+	Path    string     `mapstructure:"path"`
+	Homebox MCPHomebox `mapstructure:"homebox"`
+}
+
+// MCPHomebox serves a second MCP endpoint that creates, edits and deletes Homebox items,
+// locations and tags. Off by default: it can delete data and has no auth of its own.
+type MCPHomebox struct {
 	Enabled bool   `mapstructure:"enabled"`
 	Path    string `mapstructure:"path"`
 }
@@ -96,6 +104,14 @@ func (c *Config) Validate() error {
 	if c.MCP.Enabled && (!strings.HasPrefix(c.MCP.Path, "/") || strings.HasPrefix(c.MCP.Path, "/api/") || c.MCP.Path == "/") {
 		errs = append(errs, errors.New("mcp.path must start with / and not collide with the REST API"))
 	}
+	if m := c.MCP.Homebox; m.Enabled {
+		if !strings.HasPrefix(m.Path, "/") || strings.HasPrefix(m.Path, "/api/") || m.Path == "/" {
+			errs = append(errs, errors.New("mcp.homebox.path must start with / and not collide with the REST API"))
+		}
+		if c.MCP.Enabled && m.Path == c.MCP.Path {
+			errs = append(errs, errors.New("mcp.homebox.path must differ from mcp.path"))
+		}
+	}
 	if c.Postgres.DSN == "" {
 		errs = append(errs, errors.New("postgres.dsn is required"))
 	}
@@ -118,6 +134,8 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("http.shutdown_timeout", 15*time.Second)
 	v.SetDefault("mcp.enabled", true)
 	v.SetDefault("mcp.path", "/mcp")
+	v.SetDefault("mcp.homebox.enabled", false)
+	v.SetDefault("mcp.homebox.path", "/mcp/homebox")
 	v.SetDefault("homebox.url", "http://localhost:7745")
 	v.SetDefault("homebox.code_fields", []string{"EAN", "UPC", "Barcode", "GTIN", "SKU"})
 	v.SetDefault("homebox.timeout", 15*time.Second)
