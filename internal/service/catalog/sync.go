@@ -24,16 +24,14 @@ func (s *Service) Sync(ctx context.Context) (stats SyncStats, err error) {
 	ctx, span := tracer.Start(ctx, "catalog.Sync")
 	start := time.Now()
 	defer func() {
-		stats.Duration = time.Since(start)
 		span.SetAttributes(
 			attribute.Int("items.seen", stats.Seen),
 			attribute.Int("items.unchanged", stats.Unchanged),
-			attribute.Int("items.touched", stats.Touched),
 			attribute.Int("items.upserted", stats.Upserted),
 			attribute.Int("items.deleted", stats.Deleted),
 		)
-		s.metrics.syncDuration.Record(ctx, stats.Duration.Seconds())
-		s.metrics.syncItems.Add(ctx, int64(stats.Unchanged+stats.Touched), metric.WithAttributes(attribute.String("result", "unchanged")))
+		s.metrics.syncDuration.Record(ctx, time.Since(start).Seconds())
+		s.metrics.syncItems.Add(ctx, int64(stats.Unchanged), metric.WithAttributes(attribute.String("result", "unchanged")))
 		s.metrics.syncItems.Add(ctx, int64(stats.Upserted), metric.WithAttributes(attribute.String("result", "upserted")))
 		s.metrics.syncItems.Add(ctx, int64(stats.Deleted), metric.WithAttributes(attribute.String("result", "deleted")))
 		if err == nil {
@@ -84,9 +82,9 @@ func (s *Service) Sync(ctx context.Context) (stats SyncStats, err error) {
 		// Quantity changes bump updatedAt without changing searchable content.
 		if ok && payload[fieldContentHash] == doc.Payload[fieldContentHash] {
 			if err := s.points.SetPayload(ctx, sum.ID, map[string]any{fieldUpdatedAt: doc.Payload[fieldUpdatedAt]}); err != nil {
-				return stats, fmt.Errorf("touch %s: %w", sum.ID, err)
+				return stats, fmt.Errorf("refresh %s: %w", sum.ID, err)
 			}
-			stats.Touched++
+			stats.Upserted++
 			continue
 		}
 
@@ -124,13 +122,14 @@ func (s *Service) RunSyncLoop(ctx context.Context, interval time.Duration, logge
 	defer ticker.Stop()
 
 	for {
+		start := time.Now()
 		stats, err := s.Sync(ctx)
 		if err != nil && ctx.Err() == nil {
 			logger.Error("Catalog sync failed", zap.Error(err))
 		} else if err == nil {
 			logger.Info("Catalog sync finished",
 				zap.Int("seen", stats.Seen), zap.Int("upserted", stats.Upserted),
-				zap.Int("deleted", stats.Deleted), zap.Duration("duration", stats.Duration))
+				zap.Int("deleted", stats.Deleted), zap.Duration("duration", time.Since(start)))
 		}
 
 		select {

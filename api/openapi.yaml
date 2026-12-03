@@ -293,10 +293,8 @@ paths:
                 properties:
                   seen: { type: integer }
                   upserted: { type: integer }
-                  touched: { type: integer }
                   unchanged: { type: integer }
                   deleted: { type: integer }
-                  duration_ns: { type: integer }
 
 components:
   parameters:

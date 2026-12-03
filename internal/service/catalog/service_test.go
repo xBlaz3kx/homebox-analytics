@@ -181,8 +181,7 @@ func TestSync(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 4, stats.Seen)
 	assert.Equal(t, 1, stats.Unchanged)
-	assert.Equal(t, 1, stats.Touched)
-	assert.Equal(t, 2, stats.Upserted)
+	assert.Equal(t, 3, stats.Upserted)
 	assert.Equal(t, 1, stats.Deleted)
 }
 
