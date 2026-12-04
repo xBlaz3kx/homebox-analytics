@@ -146,6 +146,19 @@ func run(ctx context.Context, cfg *Config, version string, baseLogger *zap.Logge
 		logger.Info("MCP server enabled", zap.String("path", cfg.MCP.Path))
 	}
 
+	if cfg.MCP.Homebox.Enabled {
+		homeboxHandler, err := mcp.NewHomeboxHandler(
+			mcp.Config{Version: version},
+			mcp.HomeboxDeps{Homebox: hb, Ledger: ledgerSvc, Codes: catalogSvc},
+			logger,
+		)
+		if err != nil {
+			return fmt.Errorf("setup mcp homebox: %w", err)
+		}
+		mux.Handle(cfg.MCP.Homebox.Path, otelhttp.NewHandler(homeboxHandler, "mcp.homebox"))
+		logger.Info("MCP Homebox server enabled", zap.String("path", cfg.MCP.Homebox.Path))
+	}
+
 	server := &http.Server{
 		Addr:              cfg.HTTP.Address,
 		Handler:           mux,

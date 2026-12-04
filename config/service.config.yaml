@@ -6,6 +6,10 @@ http:
 mcp:
   enabled: true
   path: "/mcp"
+  # Second MCP server that creates, edits and deletes Homebox items, locations and tags.
+  homebox:
+    enabled: false
+    path: "/mcp/homebox"
 
 homebox:
   url: "http://homebox:7745"

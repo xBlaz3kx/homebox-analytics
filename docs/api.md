@@ -15,5 +15,6 @@ The full contract is in [`api/openapi.yaml`](../api/openapi.yaml).
 | POST | `/api/v1/sync` | Sync now |
 | GET | `/healthz`, `/readyz` | Liveness / dependency readiness |
 | POST | `/mcp` | MCP server for LLM clients, see [mcp.md](mcp.md) |
+| POST | `/mcp/homebox` | MCP server that edits Homebox items, locations and tags (disabled by default), see [mcp.md](mcp.md#homebox-server) |
 
 See [architecture.md](architecture.md) for how lookups are matched and how quantities flow back to Homebox.

@@ -1,0 +1,9 @@
+Manage the Homebox inventory itself: create, edit and delete items, locations and tags. Homebox is the source of truth for all of them.
+
+Guidelines:
+- Look up IDs before using them: search_items or get_item for items, list_locations for locations, list_tags for tags. Never invent an ID.
+- Before creating an item, location or tag, check that it does not exist already, and ask the user when a similar one does.
+- Locations form a tree; an item lives in a location (or inside another item, such as a box). Moving an item is update_item with a new location_id.
+- Item quantities are not edited here. create_item can set the starting quantity, which is recorded in the stock history; later changes go through the stock tools of the inventory MCP server (record_event, scan, reconcile).
+- Deleting is permanent. Confirm with the user before delete_item, delete_location or delete_tag. Locations and items that still contain something cannot be deleted; move or delete the contents first. Archiving (update_item with archived=true) keeps an item's history and is usually the better choice for items that are used up or gone.
+- Tags are the categories used for analytics; renaming a tag keeps its history, deleting it does not.

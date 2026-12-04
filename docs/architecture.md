@@ -5,7 +5,7 @@
 ```
 cmd/service                 entrypoint (cobra), dependency wiring, config file + HBA_* env vars
 internal/pkg/               reusable, domain-agnostic
-  homebox                   Homebox REST client (entities/tags API, >= 0.27)
+  homebox                   Homebox REST client (entities/tags/entity-types API, >= 0.27)
   embeddings                OpenAI-compatible /v1/embeddings client (Ollama, Bifrost, OpenAI, ...)
   qdrant                    search.Index on Qdrant: named dense + IDF sparse vectors, RRF fusion
   search                    Embedder/Index interfaces, sparse encoder, HybridSearch
@@ -18,7 +18,8 @@ internal/service/           domain
   analytics                 chart queries
   scan                      resolve + record in one step (shared by api and mcp)
   api                       HTTP handlers
-  mcp                       MCP server (Streamable HTTP at /mcp), tool descriptions in templates/
+  mcp                       MCP servers (Streamable HTTP): inventory at /mcp, Homebox editing at
+                            /mcp/homebox; tool descriptions in templates/ and templates/homebox/
 ```
 
 ## Storage
