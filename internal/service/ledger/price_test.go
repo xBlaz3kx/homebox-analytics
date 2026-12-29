@@ -1,0 +1,86 @@
+package ledger_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+
+	"github.com/xBlaz3kx/homebox-analytics/internal/pkg/homebox"
+	"github.com/xBlaz3kx/homebox-analytics/internal/service/ledger"
+	"github.com/xBlaz3kx/homebox-analytics/internal/service/ledger/mocks"
+	"go.uber.org/zap"
+)
+
+func TestRecordPurchasePricedPerKg(t *testing.T) {
+	d := newDeps(t, 0)
+	d.tx.EXPECT().InsertEvent(mock.Anything, mock.Anything).RunAndReturn(echoEvent)
+	d.inv.EXPECT().SetQuantity(mock.Anything, "item", 2.0).Return(&homebox.Entity{}, nil)
+	d.tx.EXPECT().Commit(mock.Anything).Return(nil)
+
+	// Two packs weighing 1250 g together at 8 per kg cost 10, so 5 a pack.
+	ev, err := d.svc.RecordEvent(context.Background(), ledger.EventInput{
+		ItemID: "item", Type: ledger.EventPurchase, Quantity: 2, Currency: " eur ",
+		Pricing: ledger.Pricing{Measure: new(1250.0), MeasureUnit: "g", MeasurePrice: new(8.0)},
+	})
+	require.NoError(t, err)
+	assert.InDelta(t, 5, *ev.UnitPrice, 1e-9)
+	assert.InDelta(t, 1.25, *ev.Measure, 1e-9)
+	assert.Equal(t, ledger.UnitKilogram, ev.MeasureUnit)
+	assert.Equal(t, "EUR", ev.Currency)
+}
+
+func TestRecordEventRejectsInvalidPricing(t *testing.T) {
+	// No expectations: invalid input must not reach the database or Homebox.
+	svc, err := ledger.NewService(mocks.NewMockRepository(t), mocks.NewMockInventory(t), zap.NewNop())
+	require.NoError(t, err)
+
+	for name, in := range map[string]ledger.EventInput{
+		"negative unit price":         {Type: ledger.EventPurchase, Pricing: ledger.Pricing{UnitPrice: new(-1.0)}},
+		"both prices":                 {Type: ledger.EventPurchase, Pricing: ledger.Pricing{UnitPrice: new(1.0), Measure: new(1.0), MeasureUnit: "kg", MeasurePrice: new(1.0)}},
+		"price per kg without weight": {Type: ledger.EventPurchase, Pricing: ledger.Pricing{MeasurePrice: new(1.0)}},
+		"measure without unit":        {Type: ledger.EventPurchase, Pricing: ledger.Pricing{Measure: new(1.0)}},
+		"unknown unit":                {Type: ledger.EventPurchase, Pricing: ledger.Pricing{Measure: new(1.0), MeasureUnit: "stone"}},
+		"zero measure":                {Type: ledger.EventPurchase, Pricing: ledger.Pricing{Measure: new(0.0), MeasureUnit: "kg"}},
+		"measure on consumption":      {Type: ledger.EventConsume, Pricing: ledger.Pricing{Measure: new(1.0), MeasureUnit: "kg"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in.ItemID, in.Quantity = "item", 1
+			_, err := svc.RecordEvent(context.Background(), in)
+			assert.ErrorAs(t, err, new(*ledger.ValidationError))
+		})
+	}
+}
+
+func TestCorrectPurchase(t *testing.T) {
+	repo := mocks.NewMockRepository(t)
+	svc, err := ledger.NewService(repo, mocks.NewMockInventory(t), zap.NewNop())
+	require.NoError(t, err)
+
+	stored := ledger.Event{ID: "ev", Type: ledger.EventPurchase, Delta: 2, UnitPrice: new(50.0), Vendor: "shop"}
+	repo.EXPECT().UpdatePurchase(mock.Anything, "ev", mock.Anything).RunAndReturn(
+		func(_ context.Context, _ string, fn func(*ledger.Event) error) (*ledger.Event, error) {
+			e := stored
+			return &e, fn(&e)
+		})
+	repo.EXPECT().UpdatePurchase(mock.Anything, "missing", mock.Anything).Return(nil, ledger.ErrNotFound)
+
+	ev, err := svc.CorrectPurchase(context.Background(), "ev", ledger.PurchaseCorrection{Pricing: ledger.Pricing{UnitPrice: new(5.0)}})
+	require.NoError(t, err)
+	assert.Equal(t, 5.0, *ev.UnitPrice)
+	assert.Equal(t, "shop", ev.Vendor, "unset fields keep their value")
+
+	// Adding the weight keeps the unit price and yields the price per kg.
+	ev, err = svc.CorrectPurchase(context.Background(), "ev", ledger.PurchaseCorrection{Pricing: ledger.Pricing{Measure: new(4.0), MeasureUnit: "kg"}})
+	require.NoError(t, err)
+	assert.Equal(t, 50.0, *ev.UnitPrice)
+	assert.Equal(t, 25.0, *ev.MeasurePrice)
+
+	_, err = svc.CorrectPurchase(context.Background(), "missing", ledger.PurchaseCorrection{Vendor: new("x")})
+	assert.ErrorIs(t, err, ledger.ErrNotFound)
+
+	_, err = svc.CorrectPurchase(context.Background(), "ev", ledger.PurchaseCorrection{})
+	assert.ErrorAs(t, err, new(*ledger.ValidationError))
+}

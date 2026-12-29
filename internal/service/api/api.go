@@ -29,6 +29,7 @@ type Catalog interface {
 
 type Ledger interface {
 	RecordEvent(ctx context.Context, in ledger.EventInput) (*ledger.Event, error)
+	CorrectPurchase(ctx context.Context, id string, in ledger.PurchaseCorrection) (*ledger.Event, error)
 	Reconcile(ctx context.Context, in ledger.ReconcileInput) (*ledger.Reconciliation, error)
 	ReconcileBatch(ctx context.Context, in []ledger.ReconcileInput) []ledger.ReconcileResult
 	ListEvents(ctx context.Context, f ledger.EventFilter) ([]ledger.Event, error)
@@ -74,6 +75,8 @@ func NewHandler(c Catalog, l Ledger, a Analytics, checks []Check, logger *zap.Lo
 		item.POST("/events", h.recordEvent)
 		item.POST("/reconcile", h.reconcile)
 	}
+
+	v1.PATCH("/events/:id", h.correctPurchase)
 
 	codes := v1.Group("/codes")
 	{

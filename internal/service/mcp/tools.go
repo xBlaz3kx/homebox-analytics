@@ -56,6 +56,9 @@ func (s *server) register(srv *sdk.Server, texts map[string]string) error {
 				enums: map[string][]string{"type": eventTypes}}, s.recordEvent)
 		},
 		func() error {
+			return addTool(s, srv, texts, toolSpec{name: "correct_purchase", title: "Correct purchase price", kind: write}, s.correctPurchase)
+		},
+		func() error {
 			return addTool(s, srv, texts, toolSpec{name: "scan", title: "Scan and record", kind: write,
 				enums: map[string][]string{"type": eventTypes}}, s.scan)
 		},
@@ -216,6 +219,10 @@ func (s *server) lookupItem(ctx context.Context, in lookupItemInput) (catalog.Lo
 
 func (s *server) recordEvent(ctx context.Context, in recordEventInput) (*ledger.Event, error) {
 	return s.deps.Ledger.RecordEvent(ctx, in.input(in.ItemID, ""))
+}
+
+func (s *server) correctPurchase(ctx context.Context, in correctPurchaseInput) (*ledger.Event, error) {
+	return s.deps.Ledger.CorrectPurchase(ctx, in.EventID, ledger.PurchaseCorrection{Pricing: in.pricing(), Currency: in.Currency, Vendor: in.Vendor})
 }
 
 func (s *server) scan(ctx context.Context, in scanInput) (scanOutput, error) {

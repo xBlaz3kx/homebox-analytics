@@ -49,6 +49,8 @@ On startup and then every `sync.interval`, the service lists Homebox items and f
 ## Ledger and reconciliation
 
 - Every `purchase`, `consume` or `adjust` is stored as an event, and the new quantity is pushed to Homebox.
+- A purchase stores its unit price and, optionally, its total weight (kg) or volume (l). The price per kg or litre is derived from the two.
+- The price, measure, currency and vendor of a purchase can be corrected later. Quantities can't: record an `adjust` instead.
 - Reconciliation compares a physical count with the quantity in Homebox, for one item or as a batch stock-take. With `apply: true` the difference is recorded and written back.
 
 ## Charts

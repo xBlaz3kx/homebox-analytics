@@ -23,6 +23,7 @@ Any other client that supports Streamable HTTP takes the same URL, for example n
 | `list_tags` | List Homebox tags (categories) |
 | `lookup_item` | Resolve a barcode, vendor code or receipt line to candidate items |
 | `record_event` | Record a `purchase` / `consume` / `adjust` and update the Homebox quantity |
+| `correct_purchase` | Fix the price, weight or volume, currency or vendor of a recorded purchase |
 | `scan` | Resolve and record in one step; returns candidates instead if the match isn't confident |
 | `list_events` | Stock event history of an item |
 | `reconcile` | Stock-take: preview differences, or apply counted quantities |

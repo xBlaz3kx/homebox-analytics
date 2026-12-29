@@ -48,6 +48,7 @@ type fakeLedger struct {
 	events    []ledger.EventInput
 	reconcile []ledger.ReconcileInput
 	filter    ledger.EventFilter
+	corrected ledger.PurchaseCorrection
 	err       error
 }
 
@@ -60,6 +61,14 @@ func (f *fakeLedger) RecordEvent(_ context.Context, in ledger.EventInput) (*ledg
 	}
 	f.events = append(f.events, in)
 	return &ledger.Event{ID: "e1", ItemID: in.ItemID, Type: in.Type, Delta: in.Quantity}, nil
+}
+
+func (f *fakeLedger) CorrectPurchase(_ context.Context, id string, in ledger.PurchaseCorrection) (*ledger.Event, error) {
+	if id != "e1" {
+		return nil, ledger.ErrNotFound
+	}
+	f.corrected = in
+	return &ledger.Event{ID: id, Type: ledger.EventPurchase}, nil
 }
 
 func (f *fakeLedger) ReconcileBatch(_ context.Context, in []ledger.ReconcileInput) []ledger.ReconcileResult {
@@ -182,7 +191,7 @@ func TestServerInfo(t *testing.T) {
 		assert.NotNil(t, tool.InputSchema, tool.Name)
 		assert.NotNil(t, tool.Annotations, tool.Name)
 	}
-	assert.Len(t, names, 14)
+	assert.Len(t, names, 15)
 
 	assert.True(t, names["search_items"].Annotations.ReadOnlyHint)
 	assert.True(t, *names["delete_code"].Annotations.DestructiveHint)
@@ -247,6 +256,25 @@ func TestRecordEvent(t *testing.T) {
 	res = f.call(t, "record_event", map[string]any{"item_id": "rice", "type": "consume", "quantity": 1}, nil)
 	assert.True(t, res.IsError)
 	assert.Equal(t, "internal error", errorText(res))
+}
+
+func TestRecordAndCorrectPricePerKg(t *testing.T) {
+	f := newFixture(t)
+	res := f.call(t, "record_event", map[string]any{"item_id": "rice", "type": "purchase", "quantity": 1, "measure": 634, "measure_unit": "g", "measure_price": 8.99}, nil)
+	require.False(t, res.IsError, errorText(res))
+	require.Len(t, f.ledger.events, 1)
+	assert.Equal(t, 634.0, *f.ledger.events[0].Measure)
+	assert.Equal(t, 8.99, *f.ledger.events[0].MeasurePrice)
+
+	res = f.call(t, "correct_purchase", map[string]any{"event_id": "e1", "unit_price": 1.5, "currency": "EUR"}, nil)
+	require.False(t, res.IsError, errorText(res))
+	assert.Equal(t, 1.5, *f.ledger.corrected.UnitPrice)
+	assert.Equal(t, "EUR", *f.ledger.corrected.Currency)
+	assert.Nil(t, f.ledger.corrected.Vendor)
+
+	res = f.call(t, "correct_purchase", map[string]any{"event_id": "nope", "unit_price": 1}, nil)
+	assert.True(t, res.IsError)
+	assert.Contains(t, errorText(res), "not found")
 }
 
 func TestScan(t *testing.T) {

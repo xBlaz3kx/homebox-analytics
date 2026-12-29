@@ -141,6 +141,7 @@ func TestRoutes(t *testing.T) {
 		"GET /api/v1/items/:id/events",
 		"POST /api/v1/items/:id/events",
 		"POST /api/v1/items/:id/reconcile",
+		"PATCH /api/v1/events/:id",
 		"POST /api/v1/codes",
 		"DELETE /api/v1/codes/:id",
 		"POST /api/v1/scan",

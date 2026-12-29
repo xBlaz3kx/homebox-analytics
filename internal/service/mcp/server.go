@@ -34,6 +34,7 @@ type Catalog interface {
 
 type Ledger interface {
 	RecordEvent(ctx context.Context, in ledger.EventInput) (*ledger.Event, error)
+	CorrectPurchase(ctx context.Context, id string, in ledger.PurchaseCorrection) (*ledger.Event, error)
 	ReconcileBatch(ctx context.Context, in []ledger.ReconcileInput) []ledger.ReconcileResult
 	ListEvents(ctx context.Context, f ledger.EventFilter) ([]ledger.Event, error)
 	ListReconciliations(ctx context.Context, itemID string, limit int) ([]ledger.Reconciliation, error)

@@ -124,6 +124,28 @@ paths:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Event' } }
 
+  /api/v1/events/{id}:
+    patch:
+      summary: Correct the price, measure, currency or vendor of a recorded purchase
+      description: |
+        Only the given fields change. Quantities are left alone, so Homebox is not touched. Adding
+        only a measure keeps `unit_price` and the total paid.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid }, description: Event ID }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PurchaseCorrection' }
+      responses:
+        '200':
+          description: Corrected event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
   /api/v1/scan:
     post:
       summary: Resolve a code/text and record an event in one call
@@ -374,13 +396,29 @@ components:
       properties:
         type: { type: string, enum: [purchase, consume, adjust] }
         quantity: { type: number, description: Positive for purchase/consume; signed for adjust }
-        unit_price: { type: number }
-        currency: { type: string }
+        unit_price: { type: number, minimum: 0, description: Price of one unit as counted in Homebox }
+        measure: { type: number, exclusiveMinimum: true, minimum: 0, description: Total weight or volume of the purchase (purchases only) }
+        measure_unit: { $ref: '#/components/schemas/MeasureUnit' }
+        measure_price: { type: number, minimum: 0, description: Price per kg or litre. Needs a measure and replaces unit_price }
+        currency: { type: string, description: ISO 4217 code. Purchases without one count as the configured default currency }
         vendor: { type: string }
         code_used: { type: string }
         note: { type: string }
         occurred_at: { type: string, format: date-time, description: Defaults to now }
         allow_negative: { type: boolean, default: false, description: Allow consumption below zero }
+    MeasureUnit:
+      type: string
+      enum: [kg, dag, g, l, dl, cl, ml]
+    PurchaseCorrection:
+      type: object
+      minProperties: 1
+      properties:
+        unit_price: { type: number, minimum: 0 }
+        measure: { type: number, exclusiveMinimum: true, minimum: 0 }
+        measure_unit: { $ref: '#/components/schemas/MeasureUnit' }
+        measure_price: { type: number, minimum: 0 }
+        currency: { type: string }
+        vendor: { type: string }
     Event:
       type: object
       properties:
@@ -390,6 +428,9 @@ components:
         delta: { type: number }
         quantity_after: { type: number }
         unit_price: { type: number }
+        measure: { type: number, description: Total weight (kg) or volume (l) of the purchase }
+        measure_unit: { type: string, enum: [kg, l] }
+        measure_price: { type: number, description: Price per kg or litre, derived from unit_price and measure }
         currency: { type: string }
         vendor: { type: string }
         code_used: { type: string }

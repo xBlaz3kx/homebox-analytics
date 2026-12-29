@@ -157,6 +157,21 @@ func (h *Handler) listEvents(c *gin.Context) {
 	c.JSON(http.StatusOK, events)
 }
 
+func (h *Handler) correctPurchase(c *gin.Context) {
+	var in ledger.PurchaseCorrection
+	if err := decode(c, &in); err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	ev, err := h.ledger.CorrectPurchase(c.Request.Context(), c.Param("id"), in)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, ev)
+}
+
 type scanRequest struct {
 	Code   string `json:"code"`
 	Vendor string `json:"vendor"`

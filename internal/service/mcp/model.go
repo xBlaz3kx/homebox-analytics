@@ -62,12 +62,24 @@ type lookupItemInput struct {
 
 // --- Ledger ---
 
+// pricingFields are shared by everything that sets the price of a purchase.
+type pricingFields struct {
+	UnitPrice    *float64 `json:"unit_price,omitempty" jsonschema:"price of one unit as the item is counted in Homebox, for purchases; use either this or measure_price"`
+	Measure      *float64 `json:"measure,omitempty" jsonschema:"total weight or volume of the purchase (all units together), in measure_unit"`
+	MeasureUnit  string   `json:"measure_unit,omitempty" jsonschema:"unit of measure: kg, dag, g, l, dl, cl or ml"`
+	MeasurePrice *float64 `json:"measure_price,omitempty" jsonschema:"price per kg or per litre, for goods sold by weight or volume; needs measure and measure_unit"`
+}
+
+func (f pricingFields) pricing() ledger.Pricing {
+	return ledger.Pricing{UnitPrice: f.UnitPrice, Measure: f.Measure, MeasureUnit: f.MeasureUnit, MeasurePrice: f.MeasurePrice}
+}
+
 // eventFields are shared by record_event and scan.
 type eventFields struct {
-	Type          string     `json:"type" jsonschema:"purchase, consume or adjust"`
-	Quantity      float64    `json:"quantity" jsonschema:"amount; positive for purchase and consume, signed for adjust"`
-	UnitPrice     *float64   `json:"unit_price,omitempty" jsonschema:"price per unit, for purchases"`
-	Currency      string     `json:"currency,omitempty" jsonschema:"ISO 4217 currency code of unit_price"`
+	Type     string  `json:"type" jsonschema:"purchase, consume or adjust"`
+	Quantity float64 `json:"quantity" jsonschema:"amount; positive for purchase and consume, signed for adjust"`
+	pricingFields
+	Currency      string     `json:"currency,omitempty" jsonschema:"ISO 4217 currency code of the price"`
 	Vendor        string     `json:"vendor,omitempty" jsonschema:"store where it was bought"`
 	Note          string     `json:"note,omitempty" jsonschema:"free-form note"`
 	OccurredAt    *time.Time `json:"occurred_at,omitempty" jsonschema:"when it happened (RFC 3339), default now"`
@@ -79,7 +91,7 @@ func (f eventFields) input(itemID, code string) ledger.EventInput {
 		ItemID:        itemID,
 		Type:          ledger.EventType(f.Type),
 		Quantity:      f.Quantity,
-		UnitPrice:     f.UnitPrice,
+		Pricing:       f.pricing(),
 		Currency:      f.Currency,
 		Vendor:        f.Vendor,
 		CodeUsed:      code,
@@ -95,6 +107,13 @@ func (f eventFields) input(itemID, code string) ledger.EventInput {
 type recordEventInput struct {
 	ItemID string `json:"item_id" jsonschema:"Homebox item ID"`
 	eventFields
+}
+
+type correctPurchaseInput struct {
+	EventID string `json:"event_id" jsonschema:"ID of the purchase event, from list_events"`
+	pricingFields
+	Currency *string `json:"currency,omitempty" jsonschema:"ISO 4217 currency code of the price"`
+	Vendor   *string `json:"vendor,omitempty" jsonschema:"store where it was bought"`
 }
 
 type scanInput struct {
