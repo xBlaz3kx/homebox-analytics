@@ -243,43 +243,6 @@ func TestEndToEnd(t *testing.T) {
 		assert.Len(t, events, 3)
 	})
 
-	t.Run("vendors", func(t *testing.T) {
-		// Another spelling of the vendor finds, and replaces, the link made as "mercator".
-		_, err := cat.LinkCode(ctx, "V-7781", " MERCATOR", "spaghetti", catalog.SourceManual)
-		require.NoError(t, err)
-		links, err := cat.ListCodes(ctx, "spaghetti")
-		require.NoError(t, err)
-		require.Len(t, links, 1)
-		assert.Equal(t, "mercator", links[0].Vendor)
-
-		for _, name := range []string{"Lidl", "LIDL", "Lidl"} {
-			_, err = led.RecordEvent(ctx, ledger.EventInput{ItemID: "rice", Type: ledger.EventPurchase, Quantity: 1, Vendor: name, OccurredAt: now})
-			require.NoError(t, err)
-		}
-		fake.mu.Lock()
-		fake.entities["rice"].PurchaseFrom = "Hofer"
-		fake.mu.Unlock()
-
-		before := embedder.texts
-		_, err = cat.Sync(ctx)
-		require.NoError(t, err)
-		assert.Equal(t, before, embedder.texts, "vendor changes must not re-embed")
-
-		res, err := cat.Resolve(ctx, catalog.LookupQuery{Text: "rice", Vendor: "lidl", VendorOnly: true})
-		require.NoError(t, err)
-		require.Len(t, res.Candidates, 1)
-		assert.Equal(t, "rice", res.Candidates[0].ItemID)
-		assert.Equal(t, []string{"Hofer", "Lidl"}, res.Candidates[0].Vendors)
-
-		res, err = cat.Resolve(ctx, catalog.LookupQuery{Text: "rice", Vendor: "Spar", VendorOnly: true})
-		require.NoError(t, err)
-		assert.Equal(t, catalog.MatchNone, res.MatchType)
-
-		res, err = cat.Resolve(ctx, catalog.LookupQuery{Text: "rice", Vendor: "Spar"})
-		require.NoError(t, err)
-		assert.Equal(t, "rice", res.Candidates[0].ItemID, "a new vendor does not hide items")
-	})
-
 	t.Run("charts", func(t *testing.T) {
 		total := func(s analytics.Series) float64 {
 			var sum float64
@@ -348,5 +311,55 @@ func TestEndToEnd(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, changes.Items, 1)
 		assert.Equal(t, 50.0, changes.Items[0].ChangePercent)
+
+		store := "Lidl"
+		_, err = led.CorrectPurchase(ctx, ev.ID, ledger.PurchaseCorrection{Vendor: &store})
+		require.NoError(t, err)
+		_, err = led.RecordEvent(ctx, ledger.EventInput{ItemID: "rice", Type: ledger.EventPurchase, Quantity: 1, Vendor: "LIDL", OccurredAt: now.AddDate(0, 0, -1),
+			Pricing: ledger.Pricing{Measure: &g500, MeasureUnit: "g", MeasurePrice: &perKg}})
+		require.NoError(t, err)
+		prices, err := an.VendorPrices(ctx, analytics.VendorPricesQuery{Items: []string{"rice"}})
+		require.NoError(t, err)
+		require.Len(t, prices.Items, 1)
+		require.Len(t, prices.Items[0].Vendors, 1)
+		assert.Equal(t, "LIDL", prices.Items[0].Vendors[0].Vendor)
+		assert.InDelta(t, 2.5, prices.Items[0].Vendors[0].Average, 1e-9)
+	})
+
+	t.Run("vendors", func(t *testing.T) {
+		// Another spelling of the vendor finds, and replaces, the link made as "mercator".
+		_, err := cat.LinkCode(ctx, "V-7781", " MERCATOR", "spaghetti", catalog.SourceManual)
+		require.NoError(t, err)
+		links, err := cat.ListCodes(ctx, "spaghetti")
+		require.NoError(t, err)
+		require.Len(t, links, 1)
+		assert.Equal(t, "mercator", links[0].Vendor)
+
+		for _, name := range []string{"Lidl", "LIDL", "Lidl"} {
+			_, err = led.RecordEvent(ctx, ledger.EventInput{ItemID: "rice", Type: ledger.EventPurchase, Quantity: 1, Vendor: name, OccurredAt: now})
+			require.NoError(t, err)
+		}
+		fake.mu.Lock()
+		fake.entities["rice"].PurchaseFrom = "Hofer"
+		fake.mu.Unlock()
+
+		before := embedder.texts
+		_, err = cat.Sync(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, before, embedder.texts, "vendor changes must not re-embed")
+
+		res, err := cat.Resolve(ctx, catalog.LookupQuery{Text: "rice", Vendor: "lidl", VendorOnly: true})
+		require.NoError(t, err)
+		require.Len(t, res.Candidates, 1)
+		assert.Equal(t, "rice", res.Candidates[0].ItemID)
+		assert.Equal(t, []string{"Hofer", "Lidl"}, res.Candidates[0].Vendors)
+
+		res, err = cat.Resolve(ctx, catalog.LookupQuery{Text: "rice", Vendor: "Spar", VendorOnly: true})
+		require.NoError(t, err)
+		assert.Equal(t, catalog.MatchNone, res.MatchType)
+
+		res, err = cat.Resolve(ctx, catalog.LookupQuery{Text: "rice", Vendor: "Spar"})
+		require.NoError(t, err)
+		assert.Equal(t, "rice", res.Candidates[0].ItemID, "a new vendor does not hide items")
 	})
 }

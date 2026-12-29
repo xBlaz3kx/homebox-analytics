@@ -56,6 +56,12 @@ func (f *fakeLedger) RecordEvent(_ context.Context, in ledger.EventInput) (*ledg
 type fakeAnalytics struct {
 	got     analytics.Query
 	changes analytics.ChangesQuery
+	vendors analytics.VendorPricesQuery
+}
+
+func (f *fakeAnalytics) VendorPrices(_ context.Context, q analytics.VendorPricesQuery) (*analytics.VendorPrices, error) {
+	f.vendors = q
+	return &analytics.VendorPrices{Items: []analytics.ItemVendorPrices{}}, nil
 }
 
 func (f *fakeAnalytics) PriceChanges(_ context.Context, q analytics.ChangesQuery) (*analytics.PriceChanges, error) {
@@ -150,6 +156,13 @@ func TestPriceEndpoints(t *testing.T) {
 	assert.Equal(t, 5, a.changes.Limit)
 	assert.Equal(t, 2026, a.changes.From.Year())
 
+	rec = do(t, h, http.MethodGet, "/api/v1/prices/vendors?items=a,b&currency=usd&from=2026-01-01&limit=5", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, []string{"a", "b"}, a.vendors.Items)
+	assert.Equal(t, "usd", a.vendors.Currency)
+	assert.Equal(t, 5, a.vendors.Limit)
+	assert.Equal(t, 2026, a.vendors.From.Year())
+
 	rec = do(t, h, http.MethodPatch, "/api/v1/events/ev", `{"measure":634,"measure_unit":"g","measure_price":8.99}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, 8.99, *l.corrected.MeasurePrice)
@@ -183,6 +196,7 @@ func TestRoutes(t *testing.T) {
 		"GET /api/v1/charts",
 		"POST /api/v1/charts",
 		"GET /api/v1/prices/changes",
+		"GET /api/v1/prices/vendors",
 		"POST /api/v1/sync",
 	}, got)
 }

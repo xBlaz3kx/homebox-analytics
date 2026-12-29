@@ -14,6 +14,7 @@ The full contract is in [`api/openapi.yaml`](../api/openapi.yaml).
 | POST/DELETE | `/api/v1/codes`, `/api/v1/codes/{id}` | Manage code links; `GET /api/v1/items/{id}/codes` lists them |
 | GET/POST | `/api/v1/charts` | Time series per item, category or total |
 | GET | `/api/v1/prices/changes` | Items whose price changed most |
+| GET | `/api/v1/prices/vendors` | Average price of items per vendor |
 | POST | `/api/v1/sync` | Sync now |
 | GET | `/healthz`, `/readyz` | Liveness / dependency readiness |
 | POST | `/mcp` | MCP server for LLM clients, see [mcp.md](mcp.md) |
@@ -34,11 +35,12 @@ curl -X POST localhost:8080/api/v1/items/$ID/events \
 
 `measure` is the total for the whole purchase, not per unit. It can also be sent with a `unit_price`, which makes different pack sizes comparable. If the item is itself counted in kg in Homebox, `unit_price` already is the price per kg.
 
-Three ways to read prices back:
+Four ways to read prices back:
 
 - `/api/v1/charts?metric=price&items=...` is the average price paid per item over time.
 - `/api/v1/charts?metric=price_index&categories=...` is the price level of a category, starting at 100. A value of 108 means prices rose 8%.
 - `/api/v1/prices/changes?direction=up` lists what got more expensive.
+- `/api/v1/prices/vendors?items=...` is the average price per vendor, cheapest first. Purchases without a vendor are left out and counted in `skipped`.
 
 Prices are per kg or litre once an item has a purchase with a measure, and per unit otherwise. Purchases that can't be compared (no price, another currency, or no weight) are left out and counted in `skipped`. Add the missing details with `PATCH /api/v1/events/{id}`.
 

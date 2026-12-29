@@ -39,6 +39,7 @@ type Ledger interface {
 type Analytics interface {
 	Series(ctx context.Context, q analytics.Query) (*analytics.Chart, error)
 	PriceChanges(ctx context.Context, q analytics.ChangesQuery) (*analytics.PriceChanges, error)
+	VendorPrices(ctx context.Context, q analytics.VendorPricesQuery) (*analytics.VendorPrices, error)
 }
 
 // Check is a named readiness probe.
@@ -99,6 +100,7 @@ func NewHandler(c Catalog, l Ledger, a Analytics, checks []Check, logger *zap.Lo
 	}
 
 	v1.GET("/prices/changes", h.priceChanges)
+	v1.GET("/prices/vendors", h.vendorPrices)
 
 	v1.POST("/sync", h.sync)
 

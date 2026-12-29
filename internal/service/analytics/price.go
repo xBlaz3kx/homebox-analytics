@@ -54,6 +54,8 @@ type Skipped struct {
 	// OtherUnit purchases can't be compared with the rest of the item's purchases, e.g. no weight
 	// was recorded for an item otherwise bought by weight.
 	OtherUnit int `json:"other_unit"`
+	// NoVendor purchases were recorded without a vendor; only set when comparing vendors.
+	NoVendor int `json:"no_vendor,omitempty"`
 }
 
 // itemPrices are the comparable purchases of one item, oldest first.

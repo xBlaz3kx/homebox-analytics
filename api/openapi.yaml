@@ -328,6 +328,29 @@ paths:
               schema: { $ref: '#/components/schemas/PriceChanges' }
         '400': { $ref: '#/components/responses/Error' }
 
+  /api/v1/prices/vendors:
+    get:
+      summary: Average price of items per vendor
+      description: |
+        Total paid divided by the amount bought, per item and vendor. Items with the biggest
+        difference between vendors come first, items bought at a single vendor last. Vendor names
+        that differ only in case, spacing, punctuation or accents are one vendor. Without `items`
+        and `categories`, all items are compared.
+      parameters:
+        - { name: items, in: query, schema: { type: array, items: { type: string } }, style: form, explode: false, description: Item IDs (comma-separated or repeated) }
+        - { name: categories, in: query, schema: { type: array, items: { type: string } }, style: form, explode: false, description: Tag IDs or `all` }
+        - { $ref: '#/components/parameters/Currency' }
+        - { $ref: '#/components/parameters/From' }
+        - { $ref: '#/components/parameters/To' }
+        - { name: limit, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        '200':
+          description: Prices per vendor
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VendorPrices' }
+        '400': { $ref: '#/components/responses/Error' }
+
   /api/v1/sync:
     post:
       summary: Sync Homebox items into the search index now
@@ -492,6 +515,33 @@ components:
         no_price: { type: integer, description: Recorded without a price or for free }
         other_currency: { type: integer }
         other_unit: { type: integer, description: Not comparable with the item's other purchases, e.g. no weight recorded }
+        no_vendor: { type: integer, description: Recorded without a vendor; only when comparing vendors }
+    VendorPrices:
+      type: object
+      properties:
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        currency: { type: string }
+        skipped: { $ref: '#/components/schemas/Skipped' }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              item_id: { type: string }
+              name: { type: string }
+              unit: { $ref: '#/components/schemas/PriceUnit' }
+              vendors:
+                type: array
+                description: Cheapest first
+                items:
+                  type: object
+                  properties:
+                    vendor: { type: string }
+                    average: { type: number }
+                    above_cheapest_percent: { type: number, description: 0 for the cheapest vendor }
+                    latest: { $ref: '#/components/schemas/PricePaid' }
+                    purchases: { type: integer }
     PricePaid:
       type: object
       properties:

@@ -345,6 +345,38 @@ func (h *Handler) priceChanges(c *gin.Context) {
 	c.JSON(http.StatusOK, changes)
 }
 
+func (h *Handler) vendorPrices(c *gin.Context) {
+	from, err := queryTime(c, "from")
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	to, err := queryTime(c, "to")
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	limit, err := queryInt(c, "limit")
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	prices, err := h.analytics.VendorPrices(c.Request.Context(), analytics.VendorPricesQuery{
+		Items:      queryList(c, "items"),
+		Categories: queryList(c, "categories"),
+		Currency:   c.Query("currency"),
+		From:       from,
+		To:         to,
+		Limit:      limit,
+	})
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, prices)
+}
+
 func (h *Handler) sync(c *gin.Context) {
 	stats, err := h.catalog.Sync(c.Request.Context())
 	if err != nil {

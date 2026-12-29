@@ -208,3 +208,12 @@ type listPriceChangesInput struct {
 	To         *time.Time `json:"to,omitempty" jsonschema:"end of the range (RFC 3339), default now"`
 	Limit      int        `json:"limit,omitempty" jsonschema:"maximum number of items, default 20"`
 }
+
+type compareVendorPricesInput struct {
+	Items      []string   `json:"items,omitempty" jsonschema:"item IDs to include; without items and categories all items are compared"`
+	Categories []string   `json:"categories,omitempty" jsonschema:"tag IDs to include, or [\"all\"] for every tag"`
+	Currency   string     `json:"currency,omitempty" jsonschema:"ISO 4217 currency code, default the configured currency"`
+	From       *time.Time `json:"from,omitempty" jsonschema:"start of the range (RFC 3339), default one year before to"`
+	To         *time.Time `json:"to,omitempty" jsonschema:"end of the range (RFC 3339), default now"`
+	Limit      int        `json:"limit,omitempty" jsonschema:"maximum number of items, default 20"`
+}

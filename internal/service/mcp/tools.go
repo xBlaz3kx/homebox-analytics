@@ -92,6 +92,9 @@ func (s *server) register(srv *sdk.Server, texts map[string]string) error {
 				enums: map[string][]string{"direction": strs(analytics.DirectionUp, analytics.DirectionDown)}}, s.listPriceChanges)
 		},
 		func() error {
+			return addTool(s, srv, texts, toolSpec{name: "compare_vendor_prices", title: "Compare prices between stores"}, s.compareVendorPrices)
+		},
+		func() error {
 			return addTool(s, srv, texts, toolSpec{name: "sync_catalog", title: "Re-index items", kind: write}, s.syncCatalog)
 		},
 	}
@@ -334,6 +337,17 @@ func (s *server) listPriceChanges(ctx context.Context, in listPriceChangesInput)
 		q.To = *in.To
 	}
 	return s.deps.Analytics.PriceChanges(ctx, q)
+}
+
+func (s *server) compareVendorPrices(ctx context.Context, in compareVendorPricesInput) (*analytics.VendorPrices, error) {
+	q := analytics.VendorPricesQuery{Items: in.Items, Categories: in.Categories, Currency: in.Currency, Limit: in.Limit}
+	if in.From != nil {
+		q.From = *in.From
+	}
+	if in.To != nil {
+		q.To = *in.To
+	}
+	return s.deps.Analytics.VendorPrices(ctx, q)
 }
 
 // --- Sync ---

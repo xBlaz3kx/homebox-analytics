@@ -92,6 +92,12 @@ func (f *fakeLedger) ListReconciliations(context.Context, string, int) ([]ledger
 type fakeAnalytics struct {
 	got     analytics.Query
 	changes analytics.ChangesQuery
+	vendors analytics.VendorPricesQuery
+}
+
+func (f *fakeAnalytics) VendorPrices(_ context.Context, q analytics.VendorPricesQuery) (*analytics.VendorPrices, error) {
+	f.vendors = q
+	return &analytics.VendorPrices{Items: []analytics.ItemVendorPrices{}}, nil
 }
 
 func (f *fakeAnalytics) PriceChanges(_ context.Context, q analytics.ChangesQuery) (*analytics.PriceChanges, error) {
@@ -199,7 +205,7 @@ func TestServerInfo(t *testing.T) {
 		assert.NotNil(t, tool.InputSchema, tool.Name)
 		assert.NotNil(t, tool.Annotations, tool.Name)
 	}
-	assert.Len(t, names, 16)
+	assert.Len(t, names, 17)
 
 	assert.True(t, names["search_items"].Annotations.ReadOnlyHint)
 	assert.True(t, *names["delete_code"].Annotations.DestructiveHint)
@@ -360,6 +366,10 @@ func TestPriceTools(t *testing.T) {
 	res := f.call(t, "list_price_changes", map[string]any{"direction": "up", "limit": 3}, nil)
 	require.False(t, res.IsError, errorText(res))
 	assert.Equal(t, analytics.ChangesQuery{Direction: analytics.DirectionUp, Limit: 3}, f.analytics.changes)
+
+	res = f.call(t, "compare_vendor_prices", map[string]any{"items": []string{"rice"}, "limit": 3}, nil)
+	require.False(t, res.IsError, errorText(res))
+	assert.Equal(t, analytics.VendorPricesQuery{Items: []string{"rice"}, Limit: 3}, f.analytics.vendors)
 
 	res = f.call(t, "get_chart", map[string]any{"items": []string{"rice"}, "metric": "price", "currency": "USD"}, nil)
 	require.False(t, res.IsError, errorText(res))
