@@ -25,11 +25,13 @@ type Homebox interface {
 type Service struct {
 	repo    Repository
 	homebox Homebox
-	now     func() time.Time
+	// defaultCurrency applies to purchases and price queries without a currency.
+	defaultCurrency string
+	now             func() time.Time
 }
 
-func NewService(repo Repository, hb Homebox) *Service {
-	return &Service{repo: repo, homebox: hb, now: time.Now}
+func NewService(repo Repository, hb Homebox, defaultCurrency string) *Service {
+	return &Service{repo: repo, homebox: hb, defaultCurrency: normalizeCurrency(defaultCurrency), now: time.Now}
 }
 
 // group is a category (or the total) an item contributes to.
@@ -76,13 +78,24 @@ func (s *Service) Series(ctx context.Context, q Query) (_ *Chart, err error) {
 		Interval: q.Interval, Metric: q.Metric, GroupBy: q.GroupBy,
 		From: starts[0], To: end, Timezone: loc.String(), Series: []Series{},
 	}
+	if q.Metric.isPrice() {
+		chart.Currency = s.currency(q.Currency)
+	}
 	if len(items) == 0 {
 		return chart, nil
 	}
+	ids := itemIDs(items)
 
-	ids := make([]string, len(items))
-	for i, it := range items {
-		ids[i] = it.id
+	if q.Metric.isPrice() {
+		purchases, err := s.purchases(ctx, ids, end)
+		if err != nil {
+			return nil, err
+		}
+		prices, skipped := comparable(purchases, chart.Currency, starts[0])
+		chart.Skipped = skipped
+		chart.Series = priceSeries(starts, items, prices, q)
+		span.SetAttributes(attribute.Int("buckets", len(starts)), attribute.Int("series", len(chart.Series)))
+		return chart, nil
 	}
 
 	values, err := s.repo.Aggregate(ctx, ids, q.Metric, q.Interval, loc.String(), starts[0], end)
@@ -102,6 +115,28 @@ func (s *Service) Series(ctx context.Context, q Query) (_ *Chart, err error) {
 	return chart, nil
 }
 
+func itemIDs(items []scopeItem) []string {
+	ids := make([]string, len(items))
+	for i, it := range items {
+		ids[i] = it.id
+	}
+	return ids
+}
+
+// normalizeRange defaults to the year before now.
+func (s *Service) normalizeRange(from, to *time.Time) error {
+	if to.IsZero() {
+		*to = s.now()
+	}
+	if from.IsZero() {
+		*from = to.AddDate(-1, 0, 0)
+	}
+	if !from.Before(*to) {
+		return &ValidationError{"from must be before to"}
+	}
+	return nil
+}
+
 // normalize validates the query, applies defaults and returns the bucket timezone.
 func (s *Service) normalize(q *Query) (*time.Location, error) {
 	if len(q.Items) == 0 && len(q.Categories) == 0 {
@@ -118,18 +153,24 @@ func (s *Service) normalize(q *Query) (*time.Location, error) {
 	if q.Metric == "" {
 		q.Metric = MetricConsumed
 	}
-	if _, ok := metricExpr[q.Metric]; !ok {
-		return nil, &ValidationError{"metric must be one of purchased, consumed, spend, quantity, events"}
+	if !slices.Contains(Metrics, q.Metric) {
+		return nil, &ValidationError{"metric must be one of consumed, purchased, spend, quantity, events, price, price_index"}
+	}
+	if q.Currency != "" && !q.Metric.isPrice() {
+		return nil, &ValidationError{"currency only applies to the price and price_index metrics"}
 	}
 
 	if q.GroupBy == "" {
 		q.GroupBy = GroupByItem
-		if q.allCategories() {
+		if q.allCategories() && q.Metric != MetricPrice {
 			q.GroupBy = GroupByCategory
 		}
 	}
 	if !slices.Contains([]GroupBy{GroupByItem, GroupByCategory, GroupByTotal}, q.GroupBy) {
 		return nil, &ValidationError{"group_by must be one of item, category, total"}
+	}
+	if q.Metric == MetricPrice && q.GroupBy != GroupByItem {
+		return nil, &ValidationError{"prices of different items can't be combined; use metric price_index or group_by item"}
 	}
 
 	if q.Timezone == "" {
@@ -140,19 +181,14 @@ func (s *Service) normalize(q *Query) (*time.Location, error) {
 		return nil, &ValidationError{fmt.Sprintf("unknown timezone %q", q.Timezone)}
 	}
 
-	if q.To.IsZero() {
-		q.To = s.now()
-	}
-	if q.From.IsZero() {
-		q.From = q.To.AddDate(-1, 0, 0)
-	}
-	if !q.From.Before(q.To) {
-		return nil, &ValidationError{"from must be before to"}
+	if err := s.normalizeRange(&q.From, &q.To); err != nil {
+		return nil, err
 	}
 	return loc, nil
 }
 
-// scope resolves the requested items and categories to items with their chart groups.
+// scope resolves the requested items and categories to items with their chart groups; without
+// either it covers all items.
 // Category membership is read live from Homebox, so relabeling is reflected immediately.
 func (s *Service) scope(ctx context.Context, q Query) (_ []scopeItem, err error) {
 	ctx, span := tracer.Start(ctx, "analytics.scope")
@@ -200,8 +236,9 @@ func (s *Service) scope(ctx context.Context, q Query) (_ []scopeItem, err error)
 		}
 		selected[id] = e
 	}
+	everything := len(q.Items) == 0 && len(q.Categories) == 0
 	for _, e := range entities {
-		if slices.ContainsFunc(e.TagIDs(), func(t string) bool { return slices.Contains(categories, t) }) {
+		if everything || slices.ContainsFunc(e.TagIDs(), func(t string) bool { return slices.Contains(categories, t) }) {
 			selected[e.ID] = e
 		}
 	}
@@ -288,11 +325,15 @@ func fold(starts []time.Time, items []scopeItem, values Values, initial map[stri
 		}
 	}
 
+	sortSeries(series)
+	return series
+}
+
+func sortSeries(series []Series) {
 	slices.SortFunc(series, func(a, b Series) int {
 		if c := strings.Compare(a.Name, b.Name); c != 0 {
 			return c
 		}
 		return strings.Compare(a.Key, b.Key)
 	})
-	return series
 }

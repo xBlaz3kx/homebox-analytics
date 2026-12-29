@@ -23,7 +23,17 @@ const (
 	MetricSpend     Metric = "spend"
 	MetricQuantity  Metric = "quantity"
 	MetricEvents    Metric = "events"
+	// MetricPrice is the average price paid per item, per unit, kg or litre.
+	MetricPrice Metric = "price"
+	// MetricPriceIndex is the price level relative to the start of the chart (100), which unlike a
+	// price can be combined across items.
+	MetricPriceIndex Metric = "price_index"
 )
+
+// Metrics lists all metrics.
+var Metrics = []Metric{MetricConsumed, MetricPurchased, MetricSpend, MetricQuantity, MetricEvents, MetricPrice, MetricPriceIndex}
+
+func (m Metric) isPrice() bool { return m == MetricPrice || m == MetricPriceIndex }
 
 type GroupBy string
 
@@ -57,6 +67,8 @@ type Query struct {
 	To         time.Time `json:"to"`
 	// Timezone used for bucket boundaries (IANA name), default UTC.
 	Timezone string `json:"timezone"`
+	// Currency of the price metrics, default the configured one.
+	Currency string `json:"currency"`
 }
 
 func (q Query) allCategories() bool {
@@ -66,6 +78,8 @@ func (q Query) allCategories() bool {
 type Point struct {
 	T time.Time `json:"t"`
 	V float64   `json:"v"`
+	// Carried marks a price repeated from an earlier bucket because nothing was bought in this one.
+	Carried bool `json:"carried,omitempty"`
 }
 
 type SeriesKind string
@@ -77,10 +91,12 @@ const (
 )
 
 type Series struct {
-	Key    string     `json:"key"`
-	Kind   SeriesKind `json:"kind"`
-	Name   string     `json:"name"`
-	Points []Point    `json:"points"`
+	Key  string     `json:"key"`
+	Kind SeriesKind `json:"kind"`
+	Name string     `json:"name"`
+	// Unit is what a price is per: "kg", "l", or "unit" as counted in Homebox. Only set for prices.
+	Unit   string  `json:"unit,omitempty"`
+	Points []Point `json:"points"`
 }
 
 type Chart struct {
@@ -90,5 +106,8 @@ type Chart struct {
 	From     time.Time `json:"from"`
 	To       time.Time `json:"to"`
 	Timezone string    `json:"timezone"`
-	Series   []Series  `json:"series"`
+	// Currency and Skipped are only set for the price metrics.
+	Currency string   `json:"currency,omitempty"`
+	Skipped  *Skipped `json:"skipped,omitempty"`
+	Series   []Series `json:"series"`
 }

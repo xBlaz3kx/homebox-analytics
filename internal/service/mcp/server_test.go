@@ -89,7 +89,15 @@ func (f *fakeLedger) ListReconciliations(context.Context, string, int) ([]ledger
 	return nil, nil
 }
 
-type fakeAnalytics struct{ got analytics.Query }
+type fakeAnalytics struct {
+	got     analytics.Query
+	changes analytics.ChangesQuery
+}
+
+func (f *fakeAnalytics) PriceChanges(_ context.Context, q analytics.ChangesQuery) (*analytics.PriceChanges, error) {
+	f.changes = q
+	return &analytics.PriceChanges{Items: []analytics.PriceChange{}}, nil
+}
 
 func (f *fakeAnalytics) Series(_ context.Context, q analytics.Query) (*analytics.Chart, error) {
 	f.got = q
@@ -191,7 +199,7 @@ func TestServerInfo(t *testing.T) {
 		assert.NotNil(t, tool.InputSchema, tool.Name)
 		assert.NotNil(t, tool.Annotations, tool.Name)
 	}
-	assert.Len(t, names, 15)
+	assert.Len(t, names, 16)
 
 	assert.True(t, names["search_items"].Annotations.ReadOnlyHint)
 	assert.True(t, *names["delete_code"].Annotations.DestructiveHint)
@@ -345,6 +353,18 @@ func TestGetChart(t *testing.T) {
 	res = f.call(t, "get_chart", map[string]any{}, nil)
 	assert.True(t, res.IsError)
 	assert.Contains(t, errorText(res), "items or categories")
+}
+
+func TestPriceTools(t *testing.T) {
+	f := newFixture(t)
+	res := f.call(t, "list_price_changes", map[string]any{"direction": "up", "limit": 3}, nil)
+	require.False(t, res.IsError, errorText(res))
+	assert.Equal(t, analytics.ChangesQuery{Direction: analytics.DirectionUp, Limit: 3}, f.analytics.changes)
+
+	res = f.call(t, "get_chart", map[string]any{"items": []string{"rice"}, "metric": "price", "currency": "USD"}, nil)
+	require.False(t, res.IsError, errorText(res))
+	assert.Equal(t, analytics.MetricPrice, f.analytics.got.Metric)
+	assert.Equal(t, "USD", f.analytics.got.Currency)
 }
 
 func TestStreamableHTTP(t *testing.T) {

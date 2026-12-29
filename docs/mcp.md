@@ -29,7 +29,8 @@ Any other client that supports Streamable HTTP takes the same URL, for example n
 | `reconcile` | Stock-take: preview differences, or apply counted quantities |
 | `list_reconciliations` | Past stock-takes |
 | `link_code` / `list_codes` / `delete_code` | Manage product code links |
-| `get_chart` | Usage, purchases, spend or stock level over time |
+| `get_chart` | Usage, purchases, spend, stock level or prices over time |
+| `list_price_changes` | Items whose price rose or fell most |
 | `sync_catalog` | Re-index Homebox items for lookup now |
 
 Read-only tools carry the `readOnlyHint` annotation; `reconcile` and `delete_code` are marked destructive, so clients that ask for confirmation will do so there.

@@ -47,6 +47,11 @@ matching:
   min_similarity: 0.75
   min_margin: 0.03
 
+pricing:
+  # Currency of purchases recorded without one, and of price charts that don't ask for another.
+  # Currencies are never converted into each other.
+  default_currency: "EUR"
+
 observability:
   enabled: true
   service_name: "homebox-analytics"

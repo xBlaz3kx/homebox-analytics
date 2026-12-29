@@ -81,11 +81,15 @@ func (s *server) register(srv *sdk.Server, texts map[string]string) error {
 			return addTool(s, srv, texts, toolSpec{name: "delete_code", title: "Delete product code link", kind: destructive}, s.deleteCode)
 		},
 		func() error {
-			return addTool(s, srv, texts, toolSpec{name: "get_chart", title: "Usage and spend chart", enums: map[string][]string{
-				"metric":   strs(analytics.MetricConsumed, analytics.MetricPurchased, analytics.MetricSpend, analytics.MetricQuantity, analytics.MetricEvents),
+			return addTool(s, srv, texts, toolSpec{name: "get_chart", title: "Usage, spend and price chart", enums: map[string][]string{
+				"metric":   strs(analytics.Metrics...),
 				"interval": strs(analytics.IntervalDay, analytics.IntervalWeek, analytics.IntervalMonth, analytics.IntervalQuarter, analytics.IntervalYear),
 				"group_by": strs(analytics.GroupByItem, analytics.GroupByCategory, analytics.GroupByTotal),
 			}}, s.getChart)
+		},
+		func() error {
+			return addTool(s, srv, texts, toolSpec{name: "list_price_changes", title: "Biggest price changes",
+				enums: map[string][]string{"direction": strs(analytics.DirectionUp, analytics.DirectionDown)}}, s.listPriceChanges)
 		},
 		func() error {
 			return addTool(s, srv, texts, toolSpec{name: "sync_catalog", title: "Re-index items", kind: write}, s.syncCatalog)
@@ -304,6 +308,7 @@ func (s *server) getChart(ctx context.Context, in getChartInput) (*analytics.Cha
 		Metric:     analytics.Metric(in.Metric),
 		Interval:   analytics.Interval(in.Interval),
 		Timezone:   in.Timezone,
+		Currency:   in.Currency,
 	}
 	if in.From != nil {
 		q.From = *in.From
@@ -312,6 +317,23 @@ func (s *server) getChart(ctx context.Context, in getChartInput) (*analytics.Cha
 		q.To = *in.To
 	}
 	return s.deps.Analytics.Series(ctx, q)
+}
+
+func (s *server) listPriceChanges(ctx context.Context, in listPriceChangesInput) (*analytics.PriceChanges, error) {
+	q := analytics.ChangesQuery{
+		Items:      in.Items,
+		Categories: in.Categories,
+		Direction:  analytics.Direction(in.Direction),
+		Currency:   in.Currency,
+		Limit:      in.Limit,
+	}
+	if in.From != nil {
+		q.From = *in.From
+	}
+	if in.To != nil {
+		q.To = *in.To
+	}
+	return s.deps.Analytics.PriceChanges(ctx, q)
 }
 
 // --- Sync ---

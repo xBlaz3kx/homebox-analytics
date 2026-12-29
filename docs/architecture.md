@@ -57,6 +57,13 @@ On startup and then every `sync.interval`, the service lists Homebox items and f
 
 `/api/v1/charts` returns JSON time series of consumption, purchases, spend or stock level per item, per category (Homebox tag) or as a total. Buckets can be daily, weekly, monthly, quarterly or yearly.
 
+Two metrics follow prices:
+
+- `price` is the total paid divided by the amount bought, per item. Buckets without a purchase repeat the last known price and are marked `carried`.
+- `price_index` starts at 100 and combines items, so it also works per category. Each bucket applies the geometric mean of the items' price changes, weighted by their share of spend in the range. A new item doesn't move the index, and a temporary discount returns it to where it was. The weights depend on the range, so compare values within one chart only.
+
+Currencies are never converted. Purchases without one count as `pricing.default_currency`.
+
 ## Observability
 
 Traces (HTTP, pgx, Qdrant gRPC, embeddings HTTP and domain spans), logs with trace IDs and the `hba_*` metrics are exported over OTLP. The local compose stack includes Grafana (otel-lgtm) at http://localhost:3000.

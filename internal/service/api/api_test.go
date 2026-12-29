@@ -35,8 +35,14 @@ func (f *fakeCatalog) LinkCode(_ context.Context, code, vendor, itemID string, _
 
 type fakeLedger struct {
 	Ledger
-	got []ledger.EventInput
-	err error
+	got       []ledger.EventInput
+	corrected ledger.PurchaseCorrection
+	err       error
+}
+
+func (f *fakeLedger) CorrectPurchase(_ context.Context, id string, in ledger.PurchaseCorrection) (*ledger.Event, error) {
+	f.corrected = in
+	return &ledger.Event{ID: id}, nil
 }
 
 func (f *fakeLedger) RecordEvent(_ context.Context, in ledger.EventInput) (*ledger.Event, error) {
@@ -48,7 +54,13 @@ func (f *fakeLedger) RecordEvent(_ context.Context, in ledger.EventInput) (*ledg
 }
 
 type fakeAnalytics struct {
-	got analytics.Query
+	got     analytics.Query
+	changes analytics.ChangesQuery
+}
+
+func (f *fakeAnalytics) PriceChanges(_ context.Context, q analytics.ChangesQuery) (*analytics.PriceChanges, error) {
+	f.changes = q
+	return &analytics.PriceChanges{Items: []analytics.PriceChange{}}, nil
 }
 
 func (f *fakeAnalytics) Series(_ context.Context, q analytics.Query) (*analytics.Chart, error) {
@@ -126,6 +138,27 @@ func TestChartQueryParsing(t *testing.T) {
 	assert.Contains(t, body.Error, "items or categories")
 }
 
+func TestPriceEndpoints(t *testing.T) {
+	a, l := &fakeAnalytics{}, &fakeLedger{}
+	h := NewHandler(&fakeCatalog{}, l, a, nil, zap.NewNop())
+
+	rec := do(t, h, http.MethodGet, "/api/v1/prices/changes?categories=t1,t2&direction=up&currency=usd&from=2026-01-01&limit=5", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, []string{"t1", "t2"}, a.changes.Categories)
+	assert.Equal(t, analytics.DirectionUp, a.changes.Direction)
+	assert.Equal(t, "usd", a.changes.Currency)
+	assert.Equal(t, 5, a.changes.Limit)
+	assert.Equal(t, 2026, a.changes.From.Year())
+
+	rec = do(t, h, http.MethodPatch, "/api/v1/events/ev", `{"measure":634,"measure_unit":"g","measure_price":8.99}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, 8.99, *l.corrected.MeasurePrice)
+	assert.Equal(t, "g", l.corrected.MeasureUnit)
+
+	rec = do(t, h, http.MethodPatch, "/api/v1/events/ev", `{"quantity":3}`)
+	assert.Equal(t, http.StatusBadRequest, rec.Code, "quantities can't be corrected")
+}
+
 func TestRoutes(t *testing.T) {
 	h := NewHandler(&fakeCatalog{}, &fakeLedger{}, &fakeAnalytics{}, nil, zap.NewNop()).(*gin.Engine)
 
@@ -149,6 +182,7 @@ func TestRoutes(t *testing.T) {
 		"GET /api/v1/reconciliations",
 		"GET /api/v1/charts",
 		"POST /api/v1/charts",
+		"GET /api/v1/prices/changes",
 		"POST /api/v1/sync",
 	}, got)
 }

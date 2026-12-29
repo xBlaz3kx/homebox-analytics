@@ -183,7 +183,7 @@ func TestEndToEnd(t *testing.T) {
 
 	led, err := ledger.NewService(ledger.NewPostgresRepository(pool), hb, zap.NewNop())
 	require.NoError(t, err)
-	an := analytics.NewService(analytics.NewPostgresRepository(pool), hb)
+	an := analytics.NewService(analytics.NewPostgresRepository(pool), hb, "EUR")
 
 	t.Run("sync", func(t *testing.T) {
 		stats, err := cat.Sync(ctx)
@@ -221,7 +221,7 @@ func TestEndToEnd(t *testing.T) {
 
 	t.Run("ledger", func(t *testing.T) {
 		price := 1.29
-		_, err := led.RecordEvent(ctx, ledger.EventInput{ItemID: "spaghetti", Type: ledger.EventPurchase, Quantity: 4, UnitPrice: &price, OccurredAt: now.AddDate(0, -2, 0)})
+		_, err := led.RecordEvent(ctx, ledger.EventInput{ItemID: "spaghetti", Type: ledger.EventPurchase, Quantity: 4, Pricing: ledger.Pricing{UnitPrice: &price}, OccurredAt: now.AddDate(0, -2, 0)})
 		require.NoError(t, err)
 		_, err = led.RecordEvent(ctx, ledger.EventInput{ItemID: "spaghetti", Type: ledger.EventConsume, Quantity: 3, OccurredAt: now.AddDate(0, -1, 0)})
 		require.NoError(t, err)
@@ -274,5 +274,41 @@ func TestEndToEnd(t *testing.T) {
 		require.Len(t, chart.Series, 1)
 		assert.Equal(t, 5.0, total(chart.Series[0]))
 		assert.False(t, math.IsNaN(total(chart.Series[0])))
+	})
+
+	t.Run("prices", func(t *testing.T) {
+		kg, g500, perKg, newPerKg := 1.0, 500.0, 2.0, 3.0
+		_, err := led.RecordEvent(ctx, ledger.EventInput{ItemID: "rice", Type: ledger.EventPurchase, Quantity: 1, OccurredAt: now.AddDate(0, -3, 0),
+			Pricing: ledger.Pricing{Measure: &kg, MeasureUnit: "kg", MeasurePrice: &perKg}})
+		require.NoError(t, err)
+		ev, err := led.RecordEvent(ctx, ledger.EventInput{ItemID: "rice", Type: ledger.EventPurchase, Quantity: 1, OccurredAt: now.AddDate(0, -1, 0),
+			Pricing: ledger.Pricing{Measure: &g500, MeasureUnit: "g", MeasurePrice: &perKg}})
+		require.NoError(t, err)
+		assert.Equal(t, 0.5, *ev.Measure)
+		assert.Equal(t, 1.0, *ev.UnitPrice)
+
+		fixed, err := led.CorrectPurchase(ctx, ev.ID, ledger.PurchaseCorrection{Pricing: ledger.Pricing{MeasurePrice: &newPerKg}})
+		require.NoError(t, err)
+		assert.Equal(t, 1.5, *fixed.UnitPrice)
+		assert.Equal(t, 3.0, *fixed.MeasurePrice)
+		assert.Equal(t, 2.0, fake.quantity("rice"), "corrections leave the quantity alone")
+
+		for _, id := range []string{"not-a-uuid", "00000000-0000-0000-0000-000000000000"} {
+			_, err = led.CorrectPurchase(ctx, id, ledger.PurchaseCorrection{Pricing: ledger.Pricing{UnitPrice: &newPerKg}})
+			assert.ErrorIs(t, err, ledger.ErrNotFound)
+		}
+
+		chart, err := an.Series(ctx, analytics.Query{Items: []string{"rice"}, Metric: analytics.MetricPrice, Interval: analytics.IntervalMonth})
+		require.NoError(t, err)
+		require.Len(t, chart.Series, 1)
+		pts := chart.Series[0].Points
+		assert.Equal(t, "kg", chart.Series[0].Unit)
+		assert.Equal(t, 2.0, pts[0].V)
+		assert.Equal(t, 3.0, pts[len(pts)-1].V)
+
+		changes, err := an.PriceChanges(ctx, analytics.ChangesQuery{})
+		require.NoError(t, err)
+		require.Len(t, changes.Items, 1)
+		assert.Equal(t, 50.0, changes.Items[0].ChangePercent)
 	})
 }

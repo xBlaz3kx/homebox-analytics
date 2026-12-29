@@ -18,10 +18,19 @@ func NewMockRepository(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockRepository {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockRepository{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -80,7 +89,7 @@ type MockRepository_Aggregate_Call struct {
 //   - tz string
 //   - from time.Time
 //   - to time.Time
-func (_e *MockRepository_Expecter) Aggregate(ctx interface{}, itemIDs interface{}, metric interface{}, interval interface{}, tz interface{}, from interface{}, to interface{}) *MockRepository_Aggregate_Call {
+func (_e *MockRepository_Expecter) Aggregate(ctx any, itemIDs any, metric any, interval any, tz any, from any, to any) *MockRepository_Aggregate_Call {
 	return &MockRepository_Aggregate_Call{Call: _e.mock.On("Aggregate", ctx, itemIDs, metric, interval, tz, from, to)}
 }
 
@@ -137,6 +146,80 @@ func (_c *MockRepository_Aggregate_Call) RunAndReturn(run func(ctx context.Conte
 	return _c
 }
 
+// Purchases provides a mock function for the type MockRepository
+func (_mock *MockRepository) Purchases(ctx context.Context, itemIDs []string, to time.Time) ([]analytics.Purchase, error) {
+	ret := _mock.Called(ctx, itemIDs, to)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Purchases")
+	}
+
+	var r0 []analytics.Purchase
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []string, time.Time) ([]analytics.Purchase, error)); ok {
+		return returnFunc(ctx, itemIDs, to)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []string, time.Time) []analytics.Purchase); ok {
+		r0 = returnFunc(ctx, itemIDs, to)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]analytics.Purchase)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []string, time.Time) error); ok {
+		r1 = returnFunc(ctx, itemIDs, to)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockRepository_Purchases_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Purchases'
+type MockRepository_Purchases_Call struct {
+	*mock.Call
+}
+
+// Purchases is a helper method to define mock.On call
+//   - ctx context.Context
+//   - itemIDs []string
+//   - to time.Time
+func (_e *MockRepository_Expecter) Purchases(ctx any, itemIDs any, to any) *MockRepository_Purchases_Call {
+	return &MockRepository_Purchases_Call{Call: _e.mock.On("Purchases", ctx, itemIDs, to)}
+}
+
+func (_c *MockRepository_Purchases_Call) Run(run func(ctx context.Context, itemIDs []string, to time.Time)) *MockRepository_Purchases_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []string
+		if args[1] != nil {
+			arg1 = args[1].([]string)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockRepository_Purchases_Call) Return(purchases []analytics.Purchase, err error) *MockRepository_Purchases_Call {
+	_c.Call.Return(purchases, err)
+	return _c
+}
+
+func (_c *MockRepository_Purchases_Call) RunAndReturn(run func(ctx context.Context, itemIDs []string, to time.Time) ([]analytics.Purchase, error)) *MockRepository_Purchases_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // QuantityBefore provides a mock function for the type MockRepository
 func (_mock *MockRepository) QuantityBefore(ctx context.Context, itemIDs []string, t time.Time) (map[string]float64, error) {
 	ret := _mock.Called(ctx, itemIDs, t)
@@ -174,7 +257,7 @@ type MockRepository_QuantityBefore_Call struct {
 //   - ctx context.Context
 //   - itemIDs []string
 //   - t time.Time
-func (_e *MockRepository_Expecter) QuantityBefore(ctx interface{}, itemIDs interface{}, t interface{}) *MockRepository_QuantityBefore_Call {
+func (_e *MockRepository_Expecter) QuantityBefore(ctx any, itemIDs any, t any) *MockRepository_QuantityBefore_Call {
 	return &MockRepository_QuantityBefore_Call{Call: _e.mock.On("QuantityBefore", ctx, itemIDs, t)}
 }
 

@@ -120,7 +120,7 @@ func run(ctx context.Context, cfg *Config, version string, baseLogger *zap.Logge
 		return err
 	}
 
-	analyticsSvc := analytics.NewService(analytics.NewPostgresRepository(pool), hb)
+	analyticsSvc := analytics.NewService(analytics.NewPostgresRepository(pool), hb, cfg.Pricing.DefaultCurrency)
 
 	checks := []api.Check{
 		{Name: "postgres", Probe: pool.Ping},

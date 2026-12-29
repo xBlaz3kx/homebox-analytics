@@ -42,6 +42,7 @@ type Ledger interface {
 
 type Analytics interface {
 	Series(ctx context.Context, q analytics.Query) (*analytics.Chart, error)
+	PriceChanges(ctx context.Context, q analytics.ChangesQuery) (*analytics.PriceChanges, error)
 }
 
 // Homebox is the read-only part of the Homebox client used for browsing.
@@ -84,7 +85,7 @@ func NewServer(cfg Config, deps Deps, logger *zap.Logger) (*sdk.Server, error) {
 	texts, err := renderTemplates("templates", templateData{
 		CodeFields: cfg.CodeFields,
 		EventTypes: strs(ledger.EventPurchase, ledger.EventConsume, ledger.EventAdjust),
-		Metrics:    strs(analytics.MetricConsumed, analytics.MetricPurchased, analytics.MetricSpend, analytics.MetricQuantity, analytics.MetricEvents),
+		Metrics:    strs(analytics.Metrics...),
 		Intervals:  strs(analytics.IntervalDay, analytics.IntervalWeek, analytics.IntervalMonth, analytics.IntervalQuarter, analytics.IntervalYear),
 		GroupBys:   strs(analytics.GroupByItem, analytics.GroupByCategory, analytics.GroupByTotal),
 	})

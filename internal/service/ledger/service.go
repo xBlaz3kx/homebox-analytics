@@ -69,7 +69,7 @@ func (s *Service) RecordEvent(ctx context.Context, in EventInput) (_ *Event, err
 	}
 	// Priced before touching Homebox, so invalid input changes nothing.
 	priced := Event{Delta: delta}
-	if err := in.Pricing.apply(&priced); err != nil {
+	if err := in.apply(&priced); err != nil {
 		return nil, err
 	}
 	if in.OccurredAt.IsZero() {

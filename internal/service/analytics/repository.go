@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -16,6 +17,8 @@ type Repository interface {
 	Aggregate(ctx context.Context, itemIDs []string, metric Metric, interval Interval, tz string, from, to time.Time) (Values, error)
 	// QuantityBefore returns each item's last recorded quantity before t (items without events are omitted).
 	QuantityBefore(ctx context.Context, itemIDs []string, t time.Time) (map[string]float64, error)
+	// Purchases returns the items' purchases before to, oldest first.
+	Purchases(ctx context.Context, itemIDs []string, to time.Time) ([]Purchase, error)
 }
 
 type PostgresRepository struct {
@@ -94,4 +97,20 @@ func (r *PostgresRepository) QuantityBefore(ctx context.Context, itemIDs []strin
 		out[id] = q
 	}
 	return out, rows.Err()
+}
+
+func (r *PostgresRepository) Purchases(ctx context.Context, itemIDs []string, to time.Time) ([]Purchase, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT item_id, delta::float8, unit_price::float8, measure::float8, measure_unit, currency, vendor, occurred_at
+		FROM events
+		WHERE item_id = ANY($1) AND type = 'purchase' AND occurred_at < $2
+		ORDER BY occurred_at, created_at`, itemIDs, to)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Purchase, error) {
+		var p Purchase
+		err := row.Scan(&p.ItemID, &p.Quantity, &p.UnitPrice, &p.Measure, &p.MeasureUnit, &p.Currency, &p.Vendor, &p.At)
+		return p, err
+	})
 }
