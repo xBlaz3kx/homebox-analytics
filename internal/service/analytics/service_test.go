@@ -2,6 +2,7 @@ package analytics
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -94,6 +95,7 @@ func pointValues(s Series) []float64 {
 
 type fakeHomebox struct {
 	entities []homebox.EntitySummary
+	archived []homebox.EntitySummary
 	tags     []homebox.Tag
 }
 
@@ -101,11 +103,34 @@ func (f *fakeHomebox) ListAllEntities(context.Context, []string) ([]homebox.Enti
 	return f.entities, nil
 }
 
+func (f *fakeHomebox) ListAllEntitiesWithArchived(context.Context) ([]homebox.EntitySummary, error) {
+	return append(slices.Clone(f.entities), f.archived...), nil
+}
+
 func (f *fakeHomebox) ListTags(context.Context) ([]homebox.Tag, error) { return f.tags, nil }
 
 type fakeRepo struct {
 	gotItems []string
 	values   Values
+	events   []StockEvent
+}
+
+func (f *fakeRepo) Events(_ context.Context, from, to time.Time) ([]StockEvent, error) {
+	var out []StockEvent
+	for _, e := range f.events {
+		if (span{from, to}).contains(e.At) {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeRepo) FirstEventAt(context.Context) (*time.Time, error) {
+	if len(f.events) == 0 {
+		return nil, nil
+	}
+	first := slices.MinFunc(f.events, func(a, b StockEvent) int { return a.At.Compare(b.At) }).At
+	return &first, nil
 }
 
 func (f *fakeRepo) Aggregate(_ context.Context, ids []string, _ Metric, _ Interval, _ string, _, _ time.Time) (Values, error) {
@@ -127,7 +152,7 @@ func TestSeriesScope(t *testing.T) {
 		},
 	}
 	repo := &fakeRepo{values: Values{}}
-	svc := NewService(repo, hb)
+	svc := NewService(repo, hb, "EUR")
 	svc.now = func() time.Time { return time.Date(2026, 10, 29, 0, 0, 0, 0, time.UTC) }
 
 	chart, err := svc.Series(context.Background(), Query{Categories: []string{AllCategories}, Interval: IntervalQuarter})

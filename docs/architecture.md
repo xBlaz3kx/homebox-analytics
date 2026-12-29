@@ -16,6 +16,7 @@ internal/service/           domain
   catalog                   matching, code links, Homebox -> Qdrant sync
   ledger                    events, reconciliation, quantity push to Homebox
   analytics                 chart queries
+  recappdf                  draws the yearly recap as a PDF
   scan                      resolve + record in one step (shared by api and mcp)
   api                       HTTP handlers
   mcp                       MCP servers (Streamable HTTP): inventory at /mcp, Homebox editing at
@@ -54,6 +55,12 @@ On startup and then every `sync.interval`, the service lists Homebox items and f
 ## Charts
 
 `/api/v1/charts` returns JSON time series of consumption, purchases, spend or stock level per item, per category (Homebox tag) or as a total. Buckets can be daily, weekly, monthly, quarterly or yearly.
+
+## Yearly recap
+
+`/api/v1/recap` is computed on request from the events of the year and the one before, plus the item list from Homebox. Nothing is stored. Events of deleted items still count, under the name "Deleted item" and without a category, because their name and tags are gone. Currencies are never added together, and purchases without one count as `pricing.default_currency`.
+
+`/api/v1/recap.pdf` draws the same data with fpdf and the embedded Go fonts, so the image needs no browser or system fonts. Characters the font lacks, such as emoji, are dropped from names.
 
 ## Observability
 

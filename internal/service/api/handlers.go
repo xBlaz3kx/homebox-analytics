@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -12,6 +14,7 @@ import (
 	"github.com/xBlaz3kx/homebox-analytics/internal/service/analytics"
 	"github.com/xBlaz3kx/homebox-analytics/internal/service/catalog"
 	"github.com/xBlaz3kx/homebox-analytics/internal/service/ledger"
+	"github.com/xBlaz3kx/homebox-analytics/internal/service/recappdf"
 	"github.com/xBlaz3kx/homebox-analytics/internal/service/scan"
 )
 
@@ -276,6 +279,51 @@ func (h *Handler) chart(c *gin.Context, q analytics.Query) {
 		return
 	}
 	c.JSON(http.StatusOK, chart)
+}
+
+func recapQuery(c *gin.Context) (analytics.RecapQuery, error) {
+	year, err := queryInt(c, "year")
+	if err != nil {
+		return analytics.RecapQuery{}, err
+	}
+	limit, err := queryInt(c, "limit")
+	return analytics.RecapQuery{Year: year, Timezone: c.Query("timezone"), Limit: limit}, err
+}
+
+func (h *Handler) recap(c *gin.Context) {
+	q, err := recapQuery(c)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	recap, err := h.analytics.Recap(c.Request.Context(), q)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, recap)
+}
+
+func (h *Handler) recapPDF(c *gin.Context) {
+	q, err := recapQuery(c)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	recap, err := h.analytics.Recap(c.Request.Context(), q)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	// Drawn in memory first, so a failure can still be reported.
+	var pdf bytes.Buffer
+	if err := recappdf.Render(&pdf, recap); err != nil {
+		h.writeError(c, fmt.Errorf("render recap: %w", err))
+		return
+	}
+	c.Header("Content-Disposition", fmt.Sprintf(`inline; filename="recap-%d.pdf"`, recap.Year))
+	c.Data(http.StatusOK, "application/pdf", pdf.Bytes())
 }
 
 func (h *Handler) sync(c *gin.Context) {

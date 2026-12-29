@@ -177,3 +177,9 @@ type getChartInput struct {
 	To         *time.Time `json:"to,omitempty" jsonschema:"end of the range (RFC 3339), default now"`
 	Timezone   string     `json:"timezone,omitempty" jsonschema:"IANA time zone for bucket boundaries, default UTC"`
 }
+
+type getRecapInput struct {
+	Year     int    `json:"year,omitempty" jsonschema:"calendar year, default the current year in December and the previous one otherwise"`
+	Timezone string `json:"timezone,omitempty" jsonschema:"IANA time zone the year starts and ends in, default UTC"`
+	Limit    int    `json:"limit,omitempty" jsonschema:"length of the top lists, default 5, max 50"`
+}

@@ -183,7 +183,7 @@ func TestEndToEnd(t *testing.T) {
 
 	led, err := ledger.NewService(ledger.NewPostgresRepository(pool), hb, zap.NewNop())
 	require.NoError(t, err)
-	an := analytics.NewService(analytics.NewPostgresRepository(pool), hb)
+	an := analytics.NewService(analytics.NewPostgresRepository(pool), hb, "EUR")
 
 	t.Run("sync", func(t *testing.T) {
 		stats, err := cat.Sync(ctx)
@@ -274,5 +274,28 @@ func TestEndToEnd(t *testing.T) {
 		require.Len(t, chart.Series, 1)
 		assert.Equal(t, 5.0, total(chart.Series[0]))
 		assert.False(t, math.IsNaN(total(chart.Series[0])))
+	})
+
+	t.Run("recap", func(t *testing.T) {
+		recap, err := an.Recap(ctx, analytics.RecapQuery{Year: now.Year()})
+		require.NoError(t, err)
+		first := now.AddDate(0, -2, 0)
+		require.NotNil(t, recap.TrackedFrom)
+		assert.WithinDuration(t, first, *recap.TrackedFrom, time.Second)
+
+		// The events are dated relative to now, so early in a year some belong to the previous one.
+		if first.Year() != now.Year() {
+			return
+		}
+		assert.Nil(t, recap.Compared)
+		assert.Equal(t, 1, recap.Purchases.Count)
+		require.Len(t, recap.Consumption.Top, 2)
+		assert.Equal(t, "spaghetti", recap.Consumption.Top[0].ID)
+		assert.Equal(t, 4.0, recap.Consumption.Top[0].Quantity)
+		assert.Equal(t, 1, recap.Consumption.Top[0].Times)
+		require.Len(t, recap.Spend, 1)
+		assert.Equal(t, "EUR", recap.Spend[0].Currency)
+		assert.InDelta(t, 4*1.29, recap.Spend[0].Total, 1e-9)
+		assert.Equal(t, "tag-food", recap.Spend[0].TopCategories[0].ID)
 	})
 }

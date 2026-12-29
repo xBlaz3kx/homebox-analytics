@@ -85,6 +85,9 @@ func (s *server) register(srv *sdk.Server, texts map[string]string) error {
 			}}, s.getChart)
 		},
 		func() error {
+			return addTool(s, srv, texts, toolSpec{name: "get_recap", title: "Yearly recap"}, s.getRecap)
+		},
+		func() error {
 			return addTool(s, srv, texts, toolSpec{name: "sync_catalog", title: "Re-index items", kind: write}, s.syncCatalog)
 		},
 	}
@@ -305,6 +308,10 @@ func (s *server) getChart(ctx context.Context, in getChartInput) (*analytics.Cha
 		q.To = *in.To
 	}
 	return s.deps.Analytics.Series(ctx, q)
+}
+
+func (s *server) getRecap(ctx context.Context, in getRecapInput) (*analytics.Recap, error) {
+	return s.deps.Analytics.Recap(ctx, analytics.RecapQuery{Year: in.Year, Timezone: in.Timezone, Limit: in.Limit})
 }
 
 // --- Sync ---

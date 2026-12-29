@@ -37,6 +37,7 @@ type Ledger interface {
 
 type Analytics interface {
 	Series(ctx context.Context, q analytics.Query) (*analytics.Chart, error)
+	Recap(ctx context.Context, q analytics.RecapQuery) (*analytics.Recap, error)
 }
 
 // Check is a named readiness probe.
@@ -93,6 +94,9 @@ func NewHandler(c Catalog, l Ledger, a Analytics, checks []Check, logger *zap.Lo
 		charts.GET("", h.chartQuery)
 		charts.POST("", h.chartBody)
 	}
+
+	v1.GET("/recap", h.recap)
+	v1.GET("/recap.pdf", h.recapPDF)
 
 	v1.POST("/sync", h.sync)
 

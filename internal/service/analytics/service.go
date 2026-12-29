@@ -19,17 +19,20 @@ var tracer = otel.Tracer("github.com/xBlaz3kx/homebox-analytics/internal/service
 // Homebox is the subset of the Homebox client used to resolve chart scope.
 type Homebox interface {
 	ListAllEntities(ctx context.Context, tagIDs []string) ([]homebox.EntitySummary, error)
+	ListAllEntitiesWithArchived(ctx context.Context) ([]homebox.EntitySummary, error)
 	ListTags(ctx context.Context) ([]homebox.Tag, error)
 }
 
 type Service struct {
 	repo    Repository
 	homebox Homebox
-	now     func() time.Time
+	// defaultCurrency applies to purchases without a currency and to Homebox prices.
+	defaultCurrency string
+	now             func() time.Time
 }
 
-func NewService(repo Repository, hb Homebox) *Service {
-	return &Service{repo: repo, homebox: hb, now: time.Now}
+func NewService(repo Repository, hb Homebox, defaultCurrency string) *Service {
+	return &Service{repo: repo, homebox: hb, defaultCurrency: normalizeCurrency(defaultCurrency), now: time.Now}
 }
 
 // group is a category (or the total) an item contributes to.

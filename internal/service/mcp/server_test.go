@@ -80,7 +80,10 @@ func (f *fakeLedger) ListReconciliations(context.Context, string, int) ([]ledger
 	return nil, nil
 }
 
-type fakeAnalytics struct{ got analytics.Query }
+type fakeAnalytics struct {
+	got   analytics.Query
+	recap analytics.RecapQuery
+}
 
 func (f *fakeAnalytics) Series(_ context.Context, q analytics.Query) (*analytics.Chart, error) {
 	f.got = q
@@ -88,6 +91,13 @@ func (f *fakeAnalytics) Series(_ context.Context, q analytics.Query) (*analytics
 		return nil, &analytics.ValidationError{Msg: "at least one of items or categories is required"}
 	}
 	return &analytics.Chart{Metric: q.Metric, Series: []analytics.Series{}}, nil
+}
+
+func (f *fakeAnalytics) Recap(_ context.Context, q analytics.RecapQuery) (*analytics.Recap, error) {
+	f.recap = q
+	pct := 12.5
+	entry := analytics.SpendEntry{Subject: analytics.Subject{ID: "rice", Name: "Rice"}, Trend: &analytics.Trend{ChangePercent: &pct, Movement: analytics.MovementUp}}
+	return &analytics.Recap{Year: q.Year, Spend: []analytics.Spend{{Currency: "EUR", TopItems: []analytics.SpendEntry{entry}}}}, nil
 }
 
 type fakeHomebox struct{ opts homebox.ListOptions }
@@ -182,7 +192,7 @@ func TestServerInfo(t *testing.T) {
 		assert.NotNil(t, tool.InputSchema, tool.Name)
 		assert.NotNil(t, tool.Annotations, tool.Name)
 	}
-	assert.Len(t, names, 14)
+	assert.Len(t, names, 15)
 
 	assert.True(t, names["search_items"].Annotations.ReadOnlyHint)
 	assert.True(t, *names["delete_code"].Annotations.DestructiveHint)
@@ -333,4 +343,13 @@ func TestStreamableHTTP(t *testing.T) {
 	res, err := session.CallTool(ctx, &sdk.CallToolParams{Name: "list_tags"})
 	require.NoError(t, err)
 	assert.False(t, res.IsError, errorText(res))
+}
+
+func TestGetRecap(t *testing.T) {
+	f := newFixture(t)
+	var out analytics.Recap
+	res := f.call(t, "get_recap", map[string]any{"year": 2026, "timezone": "Europe/Ljubljana"}, &out)
+	require.False(t, res.IsError, errorText(res))
+	assert.Equal(t, analytics.RecapQuery{Year: 2026, Timezone: "Europe/Ljubljana"}, f.analytics.recap)
+	assert.Equal(t, "Rice", out.Spend[0].TopItems[0].Name)
 }

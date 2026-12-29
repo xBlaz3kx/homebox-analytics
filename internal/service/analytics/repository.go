@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -16,6 +17,10 @@ type Repository interface {
 	Aggregate(ctx context.Context, itemIDs []string, metric Metric, interval Interval, tz string, from, to time.Time) (Values, error)
 	// QuantityBefore returns each item's last recorded quantity before t (items without events are omitted).
 	QuantityBefore(ctx context.Context, itemIDs []string, t time.Time) (map[string]float64, error)
+	// Events returns the events of all items, deleted ones included, in [from, to).
+	Events(ctx context.Context, from, to time.Time) ([]StockEvent, error)
+	// FirstEventAt returns when the history starts, or nil if it is empty.
+	FirstEventAt(ctx context.Context) (*time.Time, error)
 }
 
 type PostgresRepository struct {
@@ -94,4 +99,25 @@ func (r *PostgresRepository) QuantityBefore(ctx context.Context, itemIDs []strin
 		out[id] = q
 	}
 	return out, rows.Err()
+}
+
+func (r *PostgresRepository) Events(ctx context.Context, from, to time.Time) ([]StockEvent, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT item_id, type, delta::float8, unit_price::float8, currency, occurred_at
+		FROM events
+		WHERE occurred_at >= $1 AND occurred_at < $2`, from, to)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (StockEvent, error) {
+		var e StockEvent
+		err := row.Scan(&e.ItemID, &e.Type, &e.Delta, &e.UnitPrice, &e.Currency, &e.At)
+		return e, err
+	})
+}
+
+func (r *PostgresRepository) FirstEventAt(ctx context.Context) (*time.Time, error) {
+	var t *time.Time
+	err := r.pool.QueryRow(ctx, `SELECT min(occurred_at) FROM events`).Scan(&t)
+	return t, err
 }
