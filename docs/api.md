@@ -25,15 +25,15 @@ The full contract is in [`api/openapi.yaml`](../api/openapi.yaml).
 A purchase can be priced in two ways:
 
 - **Per unit:** `unit_price` is the price of one unit as the item is counted in Homebox.
-- **Per kg or litre:** `measure_price` with `measure` and `measure_unit`, for goods sold by weight or volume. The unit price is calculated from it, so spend stays correct.
+- **Per kg or litre:** `measure` with an `amount`, `unit` and `price`, for goods sold by weight or volume. The unit price is calculated from it, so spend stays correct.
 
 ```bash
 # one tray of minced meat, 634 g at 8.99 per kg
 curl -X POST localhost:8080/api/v1/items/$ID/events \
-  -d '{"type":"purchase","quantity":1,"measure":634,"measure_unit":"g","measure_price":8.99,"currency":"EUR"}'
+  -d '{"type":"purchase","quantity":1,"measure":{"amount":634,"unit":"g","price":8.99},"currency":"EUR"}'
 ```
 
-`measure` is the total for the whole purchase, not per unit. It can also be sent with a `unit_price`, which makes different pack sizes comparable. If the item is itself counted in kg in Homebox, `unit_price` already is the price per kg.
+`amount` is the total for the whole purchase, and `price` is always per kg or litre, whatever the unit. The price can be left out when a `unit_price` is sent, which makes different pack sizes comparable. If the item is itself counted in kg in Homebox, `unit_price` already is the price per kg.
 
 Four ways to read prices back:
 

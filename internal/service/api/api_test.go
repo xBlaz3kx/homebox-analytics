@@ -163,10 +163,9 @@ func TestPriceEndpoints(t *testing.T) {
 	assert.Equal(t, 5, a.vendors.Limit)
 	assert.Equal(t, 2026, a.vendors.From.Year())
 
-	rec = do(t, h, http.MethodPatch, "/api/v1/events/ev", `{"measure":634,"measure_unit":"g","measure_price":8.99}`)
+	rec = do(t, h, http.MethodPatch, "/api/v1/events/ev", `{"measure":{"amount":634,"unit":"g","price":8.99}}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.Equal(t, 8.99, *l.corrected.MeasurePrice)
-	assert.Equal(t, "g", l.corrected.MeasureUnit)
+	assert.Equal(t, &ledger.Measure{Amount: 634, Unit: "g", Price: new(8.99)}, l.corrected.Measure)
 
 	rec = do(t, h, http.MethodPatch, "/api/v1/events/ev", `{"quantity":3}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code, "quantities can't be corrected")

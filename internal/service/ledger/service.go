@@ -64,12 +64,12 @@ func (s *Service) RecordEvent(ctx context.Context, in EventInput) (_ *Event, err
 		return nil, err
 	}
 	span.SetAttributes(attribute.Float64("delta", delta))
-	if in.Type != EventPurchase && (in.Measure != nil || in.MeasureUnit != "" || in.MeasurePrice != nil) {
-		return nil, &ValidationError{"measure, measure_unit and measure_price can only be set on purchases"}
+	if in.Type != EventPurchase && in.Measure != nil {
+		return nil, &ValidationError{"a measure can only be set on purchases"}
 	}
 	// Priced before touching Homebox, so invalid input changes nothing.
 	priced := Event{Delta: delta}
-	if err := in.apply(&priced); err != nil {
+	if err := priced.setPrice(in.UnitPrice, in.Measure); err != nil {
 		return nil, err
 	}
 	if in.OccurredAt.IsZero() {
@@ -85,7 +85,7 @@ func (s *Service) RecordEvent(ctx context.Context, in EventInput) (_ *Event, err
 
 		event, err = tx.InsertEvent(ctx, Event{
 			ItemID: in.ItemID, Type: in.Type, Delta: delta, QuantityAfter: next,
-			UnitPrice: priced.UnitPrice, Measure: priced.Measure, MeasureUnit: priced.MeasureUnit,
+			UnitPrice: priced.UnitPrice, Measure: priced.Measure,
 			Currency: normalizeCurrency(in.Currency), Vendor: in.Vendor,
 			CodeUsed: in.CodeUsed, Note: in.Note, OccurredAt: in.OccurredAt,
 		})
@@ -105,7 +105,7 @@ func (s *Service) CorrectPurchase(ctx context.Context, id string, in PurchaseCor
 	ctx, span := tracer.Start(ctx, "ledger.CorrectPurchase", trace.WithAttributes(attribute.String("event_id", id)))
 	defer observability.End(span, &err)
 
-	if in.empty() && in.Currency == nil && in.Vendor == nil {
+	if in.UnitPrice == nil && in.Measure == nil && in.Currency == nil && in.Vendor == nil {
 		return nil, &ValidationError{"nothing to change"}
 	}
 	ev, err := s.repo.UpdatePurchase(ctx, id, func(e *Event) error {
@@ -115,7 +115,7 @@ func (s *Service) CorrectPurchase(ctx context.Context, id string, in PurchaseCor
 		if in.Vendor != nil {
 			e.Vendor = *in.Vendor
 		}
-		return in.apply(e)
+		return e.setPrice(in.UnitPrice, in.Measure)
 	})
 	if errors.Is(err, ErrNotFound) {
 		return nil, fmt.Errorf("purchase %s: %w", id, ErrNotFound)

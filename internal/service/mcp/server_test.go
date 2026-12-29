@@ -274,11 +274,10 @@ func TestRecordEvent(t *testing.T) {
 
 func TestRecordAndCorrectPricePerKg(t *testing.T) {
 	f := newFixture(t)
-	res := f.call(t, "record_event", map[string]any{"item_id": "rice", "type": "purchase", "quantity": 1, "measure": 634, "measure_unit": "g", "measure_price": 8.99}, nil)
+	res := f.call(t, "record_event", map[string]any{"item_id": "rice", "type": "purchase", "quantity": 1, "measure": map[string]any{"amount": 634, "unit": "g", "price": 8.99}}, nil)
 	require.False(t, res.IsError, errorText(res))
 	require.Len(t, f.ledger.events, 1)
-	assert.Equal(t, 634.0, *f.ledger.events[0].Measure)
-	assert.Equal(t, 8.99, *f.ledger.events[0].MeasurePrice)
+	assert.Equal(t, &ledger.Measure{Amount: 634, Unit: "g", Price: new(8.99)}, f.ledger.events[0].Measure)
 
 	res = f.call(t, "correct_purchase", map[string]any{"event_id": "e1", "unit_price": 1.5, "currency": "EUR"}, nil)
 	require.False(t, res.IsError, errorText(res))

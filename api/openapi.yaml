@@ -452,26 +452,40 @@ components:
         type: { type: string, enum: [purchase, consume, adjust] }
         quantity: { type: number, description: Positive for purchase/consume; signed for adjust }
         unit_price: { type: number, minimum: 0, description: Price of one unit as counted in Homebox }
-        measure: { type: number, exclusiveMinimum: true, minimum: 0, description: Total weight or volume of the purchase (purchases only) }
-        measure_unit: { $ref: '#/components/schemas/MeasureUnit' }
-        measure_price: { type: number, minimum: 0, description: Price per kg or litre. Needs a measure and replaces unit_price }
+        measure: { $ref: '#/components/schemas/MeasureInput' }
         currency: { type: string, description: ISO 4217 code. Purchases without one count as the configured default currency }
         vendor: { type: string }
         code_used: { type: string }
         note: { type: string }
         occurred_at: { type: string, format: date-time, description: Defaults to now }
         allow_negative: { type: boolean, default: false, description: Allow consumption below zero }
-    MeasureUnit:
-      type: string
-      enum: [kg, dag, g, l, dl, cl, ml]
+    MeasureInput:
+      type: object
+      description: Weight or volume of a purchase, for prices per kg or litre. Only valid on purchases
+      required: [amount, unit]
+      properties:
+        amount: { type: number, exclusiveMinimum: true, minimum: 0, description: Total for the whole purchase }
+        unit: { type: string, enum: [kg, dag, g, l, dl, cl, ml] }
+        price: { type: number, minimum: 0, description: Price per kg or litre whatever the unit. Replaces unit_price }
+    MeasureCorrection:
+      type: object
+      description: Like MeasureInput, but a price alone keeps the recorded amount and unit
+      properties:
+        amount: { type: number, exclusiveMinimum: true, minimum: 0 }
+        unit: { type: string, enum: [kg, dag, g, l, dl, cl, ml] }
+        price: { type: number, minimum: 0 }
+    Measure:
+      type: object
+      properties:
+        amount: { type: number, description: Total for the whole purchase }
+        unit: { type: string, enum: [kg, l] }
+        price: { type: number, description: Price per kg or litre, derived from unit_price }
     PurchaseCorrection:
       type: object
       minProperties: 1
       properties:
         unit_price: { type: number, minimum: 0 }
-        measure: { type: number, exclusiveMinimum: true, minimum: 0 }
-        measure_unit: { $ref: '#/components/schemas/MeasureUnit' }
-        measure_price: { type: number, minimum: 0 }
+        measure: { $ref: '#/components/schemas/MeasureCorrection' }
         currency: { type: string }
         vendor: { type: string }
     Event:
@@ -483,9 +497,7 @@ components:
         delta: { type: number }
         quantity_after: { type: number }
         unit_price: { type: number }
-        measure: { type: number, description: Total weight (kg) or volume (l) of the purchase }
-        measure_unit: { type: string, enum: [kg, l] }
-        measure_price: { type: number, description: Price per kg or litre, derived from unit_price and measure }
+        measure: { $ref: '#/components/schemas/Measure' }
         currency: { type: string }
         vendor: { type: string }
         code_used: { type: string }
