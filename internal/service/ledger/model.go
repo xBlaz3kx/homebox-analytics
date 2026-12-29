@@ -31,25 +31,23 @@ type Event struct {
 	Delta         float64   `json:"delta"`
 	QuantityAfter float64   `json:"quantity_after"`
 	UnitPrice     *float64  `json:"unit_price,omitempty"`
-	// Measure is the total weight (kg) or volume (l) of a purchase.
-	Measure     *float64 `json:"measure,omitempty"`
-	MeasureUnit string   `json:"measure_unit,omitempty"`
-	// MeasurePrice is the price per kg or litre, derived from UnitPrice and Measure.
-	MeasurePrice *float64  `json:"measure_price,omitempty"`
-	Currency     string    `json:"currency,omitempty"`
-	Vendor       string    `json:"vendor,omitempty"`
-	CodeUsed     string    `json:"code_used,omitempty"`
-	Note         string    `json:"note,omitempty"`
-	OccurredAt   time.Time `json:"occurred_at"`
-	CreatedAt    time.Time `json:"created_at"`
+	Measure       *Measure  `json:"measure,omitempty"`
+	Currency      string    `json:"currency,omitempty"`
+	Vendor        string    `json:"vendor,omitempty"`
+	CodeUsed      string    `json:"code_used,omitempty"`
+	Note          string    `json:"note,omitempty"`
+	OccurredAt    time.Time `json:"occurred_at"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 // EventInput records a purchase/consume (Quantity > 0) or an adjust (signed Quantity).
 type EventInput struct {
-	ItemID   string    `json:"-"`
-	Type     EventType `json:"type"`
-	Quantity float64   `json:"quantity"`
-	Pricing
+	ItemID    string    `json:"-"`
+	Type      EventType `json:"type"`
+	Quantity  float64   `json:"quantity"`
+	UnitPrice *float64  `json:"unit_price,omitempty"`
+	// Measure is only for purchases. Its price replaces UnitPrice.
+	Measure    *Measure  `json:"measure,omitempty"`
 	Currency   string    `json:"currency,omitempty"`
 	Vendor     string    `json:"vendor,omitempty"`
 	CodeUsed   string    `json:"code_used,omitempty"`

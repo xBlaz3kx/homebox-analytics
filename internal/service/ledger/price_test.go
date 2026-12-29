@@ -23,12 +23,12 @@ func TestRecordPurchasePricedPerKg(t *testing.T) {
 	// Two packs weighing 1250 g together at 8 per kg cost 10, so 5 a pack.
 	ev, err := d.svc.RecordEvent(context.Background(), ledger.EventInput{
 		ItemID: "item", Type: ledger.EventPurchase, Quantity: 2, Currency: " eur ",
-		Pricing: ledger.Pricing{Measure: new(1250.0), MeasureUnit: "g", MeasurePrice: new(8.0)},
+		Measure: &ledger.Measure{Amount: 1250.0, Unit: "g", Price: new(8.0)},
 	})
 	require.NoError(t, err)
 	assert.InDelta(t, 5, *ev.UnitPrice, 1e-9)
-	assert.InDelta(t, 1.25, *ev.Measure, 1e-9)
-	assert.Equal(t, ledger.UnitKilogram, ev.MeasureUnit)
+	assert.InDelta(t, 1.25, ev.Measure.Amount, 1e-9)
+	assert.Equal(t, ledger.UnitKilogram, ev.Measure.Unit)
 	assert.Equal(t, "EUR", ev.Currency)
 }
 
@@ -38,13 +38,13 @@ func TestRecordEventRejectsInvalidPricing(t *testing.T) {
 	require.NoError(t, err)
 
 	for name, in := range map[string]ledger.EventInput{
-		"negative unit price":         {Type: ledger.EventPurchase, Pricing: ledger.Pricing{UnitPrice: new(-1.0)}},
-		"both prices":                 {Type: ledger.EventPurchase, Pricing: ledger.Pricing{UnitPrice: new(1.0), Measure: new(1.0), MeasureUnit: "kg", MeasurePrice: new(1.0)}},
-		"price per kg without weight": {Type: ledger.EventPurchase, Pricing: ledger.Pricing{MeasurePrice: new(1.0)}},
-		"measure without unit":        {Type: ledger.EventPurchase, Pricing: ledger.Pricing{Measure: new(1.0)}},
-		"unknown unit":                {Type: ledger.EventPurchase, Pricing: ledger.Pricing{Measure: new(1.0), MeasureUnit: "stone"}},
-		"zero measure":                {Type: ledger.EventPurchase, Pricing: ledger.Pricing{Measure: new(0.0), MeasureUnit: "kg"}},
-		"measure on consumption":      {Type: ledger.EventConsume, Pricing: ledger.Pricing{Measure: new(1.0), MeasureUnit: "kg"}},
+		"negative unit price":         {Type: ledger.EventPurchase, UnitPrice: new(-1.0)},
+		"both prices":                 {Type: ledger.EventPurchase, UnitPrice: new(1.0), Measure: &ledger.Measure{Amount: 1.0, Unit: "kg", Price: new(1.0)}},
+		"price per kg without weight": {Type: ledger.EventPurchase, Measure: &ledger.Measure{Price: new(1.0)}},
+		"measure without unit":        {Type: ledger.EventPurchase, Measure: &ledger.Measure{Amount: 1.0}},
+		"unknown unit":                {Type: ledger.EventPurchase, Measure: &ledger.Measure{Amount: 1.0, Unit: "stone"}},
+		"zero measure":                {Type: ledger.EventPurchase, Measure: &ledger.Measure{Amount: 0.0, Unit: "kg"}},
+		"measure on consumption":      {Type: ledger.EventConsume, Measure: &ledger.Measure{Amount: 1.0, Unit: "kg"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			in.ItemID, in.Quantity = "item", 1
@@ -67,16 +67,25 @@ func TestCorrectPurchase(t *testing.T) {
 		})
 	repo.EXPECT().UpdatePurchase(mock.Anything, "missing", mock.Anything).Return(nil, ledger.ErrNotFound)
 
-	ev, err := svc.CorrectPurchase(context.Background(), "ev", ledger.PurchaseCorrection{Pricing: ledger.Pricing{UnitPrice: new(5.0)}})
+	ev, err := svc.CorrectPurchase(context.Background(), "ev", ledger.PurchaseCorrection{UnitPrice: new(5.0)})
 	require.NoError(t, err)
 	assert.Equal(t, 5.0, *ev.UnitPrice)
 	assert.Equal(t, "shop", ev.Vendor, "unset fields keep their value")
 
 	// Adding the weight keeps the unit price and yields the price per kg.
-	ev, err = svc.CorrectPurchase(context.Background(), "ev", ledger.PurchaseCorrection{Pricing: ledger.Pricing{Measure: new(4.0), MeasureUnit: "kg"}})
+	ev, err = svc.CorrectPurchase(context.Background(), "ev", ledger.PurchaseCorrection{Measure: &ledger.Measure{Amount: 4.0, Unit: "kg"}})
 	require.NoError(t, err)
 	assert.Equal(t, 50.0, *ev.UnitPrice)
-	assert.Equal(t, 25.0, *ev.MeasurePrice)
+	assert.Equal(t, 25.0, *ev.Measure.Price)
+
+	_, err = svc.CorrectPurchase(context.Background(), "ev", ledger.PurchaseCorrection{Measure: &ledger.Measure{Price: new(1.0)}})
+	assert.ErrorAs(t, err, new(*ledger.ValidationError), "a price per kg needs a weight")
+
+	stored.Measure = &ledger.Measure{Amount: 4, Unit: "kg"}
+	ev, err = svc.CorrectPurchase(context.Background(), "ev", ledger.PurchaseCorrection{Measure: &ledger.Measure{Price: new(3.0)}})
+	require.NoError(t, err)
+	assert.Equal(t, 6.0, *ev.UnitPrice)
+	assert.Equal(t, 4.0, ev.Measure.Amount, "the recorded weight is kept")
 
 	_, err = svc.CorrectPurchase(context.Background(), "missing", ledger.PurchaseCorrection{Vendor: new("x")})
 	assert.ErrorIs(t, err, ledger.ErrNotFound)

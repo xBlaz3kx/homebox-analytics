@@ -62,16 +62,23 @@ type lookupItemInput struct {
 
 // --- Ledger ---
 
-// pricingFields are shared by everything that sets the price of a purchase.
-type pricingFields struct {
-	UnitPrice    *float64 `json:"unit_price,omitempty" jsonschema:"price of one unit as the item is counted in Homebox, for purchases; use either this or measure_price"`
-	Measure      *float64 `json:"measure,omitempty" jsonschema:"total weight or volume of the purchase (all units together), in measure_unit"`
-	MeasureUnit  string   `json:"measure_unit,omitempty" jsonschema:"unit of measure: kg, dag, g, l, dl, cl or ml"`
-	MeasurePrice *float64 `json:"measure_price,omitempty" jsonschema:"price per kg or per litre, for goods sold by weight or volume; needs measure and measure_unit"`
+type measureInput struct {
+	Amount float64  `json:"amount,omitempty" jsonschema:"total weight or volume of the purchase (all units together), in unit; only left out to correct the price of a purchase that already has it"`
+	Unit   string   `json:"unit,omitempty" jsonschema:"unit of amount: kg, dag, g, l, dl, cl or ml"`
+	Price  *float64 `json:"price,omitempty" jsonschema:"price per kg or per litre (not per unit), for goods sold by weight or volume"`
 }
 
-func (f pricingFields) pricing() ledger.Pricing {
-	return ledger.Pricing{UnitPrice: f.UnitPrice, Measure: f.Measure, MeasureUnit: f.MeasureUnit, MeasurePrice: f.MeasurePrice}
+// pricingFields are shared by everything that sets the price of a purchase.
+type pricingFields struct {
+	UnitPrice *float64      `json:"unit_price,omitempty" jsonschema:"price of one unit as the item is counted in Homebox, for purchases; use either this or measure.price"`
+	Measure   *measureInput `json:"measure,omitempty" jsonschema:"weight or volume, for purchases"`
+}
+
+func (f pricingFields) measure() *ledger.Measure {
+	if f.Measure == nil {
+		return nil
+	}
+	return &ledger.Measure{Amount: f.Measure.Amount, Unit: f.Measure.Unit, Price: f.Measure.Price}
 }
 
 // eventFields are shared by record_event and scan.
@@ -91,7 +98,8 @@ func (f eventFields) input(itemID, code string) ledger.EventInput {
 		ItemID:        itemID,
 		Type:          ledger.EventType(f.Type),
 		Quantity:      f.Quantity,
-		Pricing:       f.pricing(),
+		UnitPrice:     f.UnitPrice,
+		Measure:       f.measure(),
 		Currency:      f.Currency,
 		Vendor:        f.Vendor,
 		CodeUsed:      code,

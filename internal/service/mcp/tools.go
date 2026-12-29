@@ -226,7 +226,7 @@ func (s *server) recordEvent(ctx context.Context, in recordEventInput) (*ledger.
 }
 
 func (s *server) correctPurchase(ctx context.Context, in correctPurchaseInput) (*ledger.Event, error) {
-	return s.deps.Ledger.CorrectPurchase(ctx, in.EventID, ledger.PurchaseCorrection{Pricing: in.pricing(), Currency: in.Currency, Vendor: in.Vendor})
+	return s.deps.Ledger.CorrectPurchase(ctx, in.EventID, ledger.PurchaseCorrection{UnitPrice: in.UnitPrice, Measure: in.measure(), Currency: in.Currency, Vendor: in.Vendor})
 }
 
 func (s *server) scan(ctx context.Context, in scanInput) (scanOutput, error) {

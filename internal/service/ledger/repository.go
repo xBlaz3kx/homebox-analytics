@@ -62,18 +62,26 @@ type pgTx struct {
 const eventColumns = `id::text, item_id, type, delta::float8, quantity_after::float8, unit_price::float8, measure::float8, measure_unit, currency, vendor, code_used, note, occurred_at, created_at`
 
 func scanEvent(row pgx.Row) (*Event, error) {
-	var e Event
-	err := row.Scan(&e.ID, &e.ItemID, &e.Type, &e.Delta, &e.QuantityAfter, &e.UnitPrice, &e.Measure, &e.MeasureUnit, &e.Currency, &e.Vendor, &e.CodeUsed, &e.Note, &e.OccurredAt, &e.CreatedAt)
-	e.setMeasurePrice()
+	var (
+		e       Event
+		measure *float64
+		unit    string
+	)
+	err := row.Scan(&e.ID, &e.ItemID, &e.Type, &e.Delta, &e.QuantityAfter, &e.UnitPrice, &measure, &unit, &e.Currency, &e.Vendor, &e.CodeUsed, &e.Note, &e.OccurredAt, &e.CreatedAt)
+	if measure != nil {
+		e.Measure = &Measure{Amount: *measure, Unit: unit}
+		e.deriveMeasurePrice()
+	}
 	return &e, err
 }
 
 func (t *pgTx) InsertEvent(ctx context.Context, e Event) (*Event, error) {
+	measure, unit := e.measureColumns()
 	return scanEvent(t.tx.QueryRow(ctx, `
 		INSERT INTO events (item_id, type, delta, quantity_after, unit_price, measure, measure_unit, currency, vendor, code_used, note, occurred_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		RETURNING `+eventColumns,
-		e.ItemID, e.Type, e.Delta, e.QuantityAfter, e.UnitPrice, e.Measure, e.MeasureUnit, e.Currency, e.Vendor, e.CodeUsed, e.Note, e.OccurredAt))
+		e.ItemID, e.Type, e.Delta, e.QuantityAfter, e.UnitPrice, measure, unit, e.Currency, e.Vendor, e.CodeUsed, e.Note, e.OccurredAt))
 }
 
 const reconciliationColumns = `id::text, item_id, homebox_qty::float8, counted_qty::float8, delta::float8, applied, note, created_at`
@@ -111,11 +119,12 @@ func (r *PostgresRepository) UpdatePurchase(ctx context.Context, id string, fn f
 		if err := fn(e); err != nil {
 			return err
 		}
+		measure, unit := e.measureColumns()
 		updated, err = scanEvent(tx.QueryRow(ctx, `
 			UPDATE events
 			SET unit_price = $2, measure = $3, measure_unit = $4, currency = $5, vendor = $6
 			WHERE id::text = $1
-			RETURNING `+eventColumns, id, e.UnitPrice, e.Measure, e.MeasureUnit, e.Currency, e.Vendor))
+			RETURNING `+eventColumns, id, e.UnitPrice, measure, unit, e.Currency, e.Vendor))
 		return err
 	})
 	if err != nil {
