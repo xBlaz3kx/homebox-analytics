@@ -4,7 +4,7 @@ The full contract is in [`api/openapi.yaml`](../api/openapi.yaml).
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/v1/items/lookup?code=&vendor=&q=&limit=` | Resolve a code and/or text to candidates |
+| GET | `/api/v1/items/lookup?code=&vendor=&vendor_only=&q=&limit=` | Resolve a code and/or text to candidates |
 | POST | `/api/v1/scan` | Resolve and record an event in one call (409 with candidates if not confident) |
 | POST/GET | `/api/v1/items/{id}/events` | Record a `purchase` / `consume` / `adjust`, or list events |
 | PATCH | `/api/v1/events/{id}` | Correct the price, weight or volume, currency or vendor of a purchase |

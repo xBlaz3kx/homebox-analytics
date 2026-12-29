@@ -38,7 +38,8 @@ paths:
         With only a code and no exact hit, the code itself is used as search text.
       parameters:
         - { name: code, in: query, schema: { type: string }, description: EAN/UPC/GTIN or vendor code }
-        - { name: vendor, in: query, schema: { type: string }, description: Scopes vendor-specific code links }
+        - { name: vendor, in: query, schema: { type: string }, description: "Scopes vendor-specific code links, and ranks items known from this vendor first when several match the text about equally well. Case, spacing, punctuation and accents are ignored." }
+        - { name: vendor_only, in: query, schema: { type: boolean, default: false }, description: Limit text matches to items tagged with vendor (exact code matches are not affected) }
         - { name: q, in: query, schema: { type: string }, description: Free text, e.g. a receipt line }
         - { name: limit, in: query, schema: { type: integer, default: 5 } }
       responses:
@@ -396,6 +397,7 @@ components:
         item_id: { type: string }
         name: { type: string }
         tags: { type: array, items: { type: string } }
+        vendors: { type: array, items: { type: string }, description: 'Stores the item was purchased at, has linked codes of, or is assigned to in Homebox (as of the last sync)' }
         location: { type: string }
         score: { type: number, description: Fused rank score (1 for exact matches) }
         similarity: { type: number, description: Cosine similarity to the query (hybrid only) }

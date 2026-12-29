@@ -21,7 +21,7 @@ Any other client that supports Streamable HTTP takes the same URL, for example n
 | `search_items` | Search Homebox items by name/keyword and tags |
 | `get_item` | Full item details plus its linked product codes |
 | `list_tags` | List Homebox tags (categories) |
-| `lookup_item` | Resolve a barcode, vendor code or receipt line to candidate items |
+| `lookup_item` | Resolve a barcode, vendor code or receipt line to candidate items and the stores they are known from, optionally limited to one store |
 | `record_event` | Record a `purchase` / `consume` / `adjust` and update the Homebox quantity |
 | `correct_purchase` | Fix the price, weight or volume, currency or vendor of a recorded purchase |
 | `scan` | Resolve and record in one step; returns candidates instead if the match isn't confident |

@@ -53,6 +53,18 @@ func queryList(c *gin.Context, name string) []string {
 	return out
 }
 
+func queryBool(c *gin.Context, name string) (bool, error) {
+	v := c.Query(name)
+	if v == "" {
+		return false, nil
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, &badRequest{name + " must be true or false"}
+	}
+	return b, nil
+}
+
 func (h *Handler) lookup(c *gin.Context) {
 	limit, err := queryInt(c, "limit")
 	if err != nil {
@@ -60,8 +72,14 @@ func (h *Handler) lookup(c *gin.Context) {
 		return
 	}
 
+	vendorOnly, err := queryBool(c, "vendor_only")
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+
 	res, err := h.catalog.Resolve(c.Request.Context(), catalog.LookupQuery{
-		Code: c.Query("code"), Vendor: c.Query("vendor"), Text: c.Query("q"), Limit: limit,
+		Code: c.Query("code"), Vendor: c.Query("vendor"), VendorOnly: vendorOnly, Text: c.Query("q"), Limit: limit,
 	})
 	if err != nil {
 		h.writeError(c, err)

@@ -176,9 +176,10 @@ func TestEndToEnd(t *testing.T) {
 	require.NoError(t, err)
 
 	embedder := &countingEmbedder{}
+	codeRepo := catalog.NewPostgresCodeRepository(pool)
 	cat, err := catalog.NewService(catalog.Config{
 		CodeFields: []string{"EAN"}, EmbeddingModel: "fake", MinSimilarity: 0.5, MinMargin: 0.01,
-	}, hb, catalog.NewPostgresCodeRepository(pool), search.NewHybridSearch(embedder, search.NewEncoder(), index), index)
+	}, hb, codeRepo, codeRepo, search.NewHybridSearch(embedder, search.NewEncoder(), index), index)
 	require.NoError(t, err)
 
 	led, err := ledger.NewService(ledger.NewPostgresRepository(pool), hb, zap.NewNop())
@@ -240,6 +241,43 @@ func TestEndToEnd(t *testing.T) {
 		events, err := led.ListEvents(ctx, ledger.EventFilter{ItemID: "spaghetti"})
 		require.NoError(t, err)
 		assert.Len(t, events, 3)
+	})
+
+	t.Run("vendors", func(t *testing.T) {
+		// Another spelling of the vendor finds, and replaces, the link made as "mercator".
+		_, err := cat.LinkCode(ctx, "V-7781", " MERCATOR", "spaghetti", catalog.SourceManual)
+		require.NoError(t, err)
+		links, err := cat.ListCodes(ctx, "spaghetti")
+		require.NoError(t, err)
+		require.Len(t, links, 1)
+		assert.Equal(t, "mercator", links[0].Vendor)
+
+		for _, name := range []string{"Lidl", "LIDL", "Lidl"} {
+			_, err = led.RecordEvent(ctx, ledger.EventInput{ItemID: "rice", Type: ledger.EventPurchase, Quantity: 1, Vendor: name, OccurredAt: now})
+			require.NoError(t, err)
+		}
+		fake.mu.Lock()
+		fake.entities["rice"].PurchaseFrom = "Hofer"
+		fake.mu.Unlock()
+
+		before := embedder.texts
+		_, err = cat.Sync(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, before, embedder.texts, "vendor changes must not re-embed")
+
+		res, err := cat.Resolve(ctx, catalog.LookupQuery{Text: "rice", Vendor: "lidl", VendorOnly: true})
+		require.NoError(t, err)
+		require.Len(t, res.Candidates, 1)
+		assert.Equal(t, "rice", res.Candidates[0].ItemID)
+		assert.Equal(t, []string{"Hofer", "Lidl"}, res.Candidates[0].Vendors)
+
+		res, err = cat.Resolve(ctx, catalog.LookupQuery{Text: "rice", Vendor: "Spar", VendorOnly: true})
+		require.NoError(t, err)
+		assert.Equal(t, catalog.MatchNone, res.MatchType)
+
+		res, err = cat.Resolve(ctx, catalog.LookupQuery{Text: "rice", Vendor: "Spar"})
+		require.NoError(t, err)
+		assert.Equal(t, "rice", res.Candidates[0].ItemID, "a new vendor does not hide items")
 	})
 
 	t.Run("charts", func(t *testing.T) {

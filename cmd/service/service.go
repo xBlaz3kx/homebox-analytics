@@ -105,12 +105,13 @@ func run(ctx context.Context, cfg *Config, version string, baseLogger *zap.Logge
 		return err
 	}
 
+	codeRepo := catalog.NewPostgresCodeRepository(pool)
 	catalogSvc, err := catalog.NewService(catalog.Config{
 		CodeFields:     cfg.Homebox.CodeFields,
 		EmbeddingModel: cfg.Embeddings.Model,
 		MinSimilarity:  cfg.Matching.MinSimilarity,
 		MinMargin:      cfg.Matching.MinMargin,
-	}, hb, catalog.NewPostgresCodeRepository(pool), search.NewHybridSearch(embedder, search.NewEncoder(), index), index)
+	}, hb, codeRepo, codeRepo, search.NewHybridSearch(embedder, search.NewEncoder(), index), index)
 	if err != nil {
 		return err
 	}

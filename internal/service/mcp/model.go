@@ -54,10 +54,11 @@ type listTagsOutput struct {
 // --- Matching ---
 
 type lookupItemInput struct {
-	Code   string `json:"code,omitempty" jsonschema:"barcode or product code"`
-	Vendor string `json:"vendor,omitempty" jsonschema:"store the code comes from, for store-specific codes"`
-	Text   string `json:"text,omitempty" jsonschema:"item name or receipt line"`
-	Limit  int    `json:"limit,omitempty" jsonschema:"maximum number of candidates, default 5"`
+	Code       string `json:"code,omitempty" jsonschema:"barcode or product code"`
+	Vendor     string `json:"vendor,omitempty" jsonschema:"store the code or receipt comes from; also ranks items known from that store first when several match about equally well"`
+	VendorOnly bool   `json:"vendor_only,omitempty" jsonschema:"only return text matches known to be sold at vendor; leave out for a receipt, the item may be new at that store"`
+	Text       string `json:"text,omitempty" jsonschema:"item name or receipt line"`
+	Limit      int    `json:"limit,omitempty" jsonschema:"maximum number of candidates, default 5"`
 }
 
 // --- Ledger ---

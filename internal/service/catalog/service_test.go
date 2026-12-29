@@ -24,6 +24,7 @@ import (
 type deps struct {
 	hb       *mocks.MockHomebox
 	codes    *mocks.MockCodeRepository
+	vendors  *mocks.MockVendorRepository
 	searcher *mocks.MockSearcher
 	points   *mocks.MockPointStore
 	svc      *catalog.Service
@@ -33,6 +34,7 @@ func newDeps(t *testing.T) deps {
 	d := deps{
 		hb:       mocks.NewMockHomebox(t),
 		codes:    mocks.NewMockCodeRepository(t),
+		vendors:  mocks.NewMockVendorRepository(t),
 		searcher: mocks.NewMockSearcher(t),
 		points:   mocks.NewMockPointStore(t),
 	}
@@ -41,7 +43,7 @@ func newDeps(t *testing.T) deps {
 		EmbeddingModel: "nomic-embed-text",
 		MinSimilarity:  0.75,
 		MinMargin:      0.03,
-	}, d.hb, d.codes, d.searcher, d.points)
+	}, d.hb, d.codes, d.vendors, d.searcher, d.points)
 	require.NoError(t, err)
 	d.svc = svc
 	return d
@@ -113,6 +115,51 @@ func TestResolveHybridConfidence(t *testing.T) {
 	}
 }
 
+func TestResolvePrefersVendor(t *testing.T) {
+	hit := func(id string, sim float64, vendorKeys ...any) search.Hit {
+		return search.Hit{ID: id, Similarity: sim, Payload: map[string]any{"vendor_keys": vendorKeys}}
+	}
+	tests := []struct {
+		name      string
+		hits      []search.Hit
+		order     []string
+		confident bool
+	}{
+		{name: "breaks a tie, still unsure", hits: []search.Hit{hit("a", 0.9, "spar"), hit("b", 0.89, "lidl")}, order: []string{"b", "a"}},
+		{name: "weaker match stays behind", hits: []search.Hit{hit("a", 0.6), hit("b", 0.5, "lidl")}, order: []string{"a", "b"}},
+		{name: "confident match is kept", hits: []search.Hit{hit("a", 0.9), hit("b", 0.8), hit("c", 0.89, "lidl")}, order: []string{"a", "b", "c"}, confident: true},
+		{name: "unknown vendor changes nothing", hits: []search.Hit{hit("a", 0.9, "spar"), hit("b", 0.89)}, order: []string{"a", "b"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := newDeps(t)
+			d.searcher.EXPECT().Search(mock.Anything, "milk", (*search.Filter)(nil), 5).Return(tt.hits, nil)
+
+			res, err := d.svc.Resolve(context.Background(), catalog.LookupQuery{Text: "milk", Vendor: "LIDL"})
+			require.NoError(t, err)
+			var order []string
+			for _, c := range res.Candidates {
+				order = append(order, c.ItemID)
+			}
+			assert.Equal(t, tt.order, order)
+			assert.Equal(t, tt.confident, res.Confident)
+		})
+	}
+}
+
+func TestResolveVendorOnly(t *testing.T) {
+	d := newDeps(t)
+	d.searcher.EXPECT().Search(mock.Anything, "milk", &search.Filter{Field: "vendor_keys", Any: []string{"lidl"}}, 5).
+		Return([]search.Hit{{ID: "a", Similarity: 0.9, Payload: map[string]any{"vendors": []any{"Lidl"}}}}, nil)
+
+	res, err := d.svc.Resolve(context.Background(), catalog.LookupQuery{Text: "milk", Vendor: "LIDL", VendorOnly: true})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Lidl"}, res.Candidates[0].Vendors)
+
+	_, err = d.svc.Resolve(context.Background(), catalog.LookupQuery{Text: "milk", VendorOnly: true})
+	assert.ErrorIs(t, err, catalog.ErrVendorRequired)
+}
+
 func TestResolveRequiresInput(t *testing.T) {
 	d := newDeps(t)
 	_, err := d.svc.Resolve(context.Background(), catalog.LookupQuery{})
@@ -134,6 +181,8 @@ func TestSync(t *testing.T) {
 
 	d.hb.EXPECT().ListAllEntities(mock.Anything, []string(nil)).Return([]homebox.EntitySummary{
 		{ID: "same", UpdatedAt: t0},
+		{ID: "new-vendor", UpdatedAt: t0},
+		{ID: "untagged", UpdatedAt: t0},
 		{ID: "qty-changed", UpdatedAt: t1},
 		{ID: "renamed", UpdatedAt: t1},
 		{ID: "new", UpdatedAt: t0},
@@ -155,6 +204,7 @@ func TestSync(t *testing.T) {
 	// Seed the index payloads by computing what the sync would write for the unchanged content.
 	probe := newDeps(t)
 	probe.hb.EXPECT().ListAllEntities(mock.Anything, mock.Anything).Return([]homebox.EntitySummary{{ID: "qty-changed", UpdatedAt: t0}}, nil)
+	probe.vendors.EXPECT().ListVendors(mock.Anything).Return(nil, nil)
 	probe.points.EXPECT().Scroll(mock.Anything, mock.Anything).Return(nil, nil)
 	probe.hb.EXPECT().GetEntity(mock.Anything, "qty-changed").Return(entity("qty-changed", t0, "Coffee"), nil)
 	probe.searcher.EXPECT().Index(mock.Anything, mock.Anything).RunAndReturn(func(_ context.Context, docs []search.Document) error {
@@ -166,7 +216,10 @@ func TestSync(t *testing.T) {
 	require.NoError(t, err)
 
 	d.points.EXPECT().Scroll(mock.Anything, (*search.Filter)(nil)).Return([]search.Hit{
-		{ID: "same", Payload: map[string]any{"updated_at": t0.Format(time.RFC3339Nano), "embedding_model": "nomic-embed-text"}},
+		{ID: "same", Payload: map[string]any{"updated_at": t0.Format(time.RFC3339Nano), "embedding_model": "nomic-embed-text", "homebox_vendor": "Hofer", "vendors": []any{"Hofer", "Lidl"}}},
+		{ID: "new-vendor", Payload: map[string]any{"updated_at": t0.Format(time.RFC3339Nano), "embedding_model": "nomic-embed-text", "homebox_vendor": "", "vendors": []any{"Lidl"}}},
+		// Indexed before items were tagged with vendors.
+		{ID: "untagged", Payload: map[string]any{"updated_at": t0.Format(time.RFC3339Nano), "embedding_model": "nomic-embed-text", "content_hash": qtyHash}},
 		{ID: "qty-changed", Payload: map[string]any{"updated_at": t0.Format(time.RFC3339Nano), "embedding_model": "nomic-embed-text", "content_hash": qtyHash}},
 		{ID: "renamed", Payload: map[string]any{"updated_at": t0.Format(time.RFC3339Nano), "content_hash": "old"}},
 		{ID: "gone", Payload: map[string]any{}},
@@ -174,14 +227,29 @@ func TestSync(t *testing.T) {
 	d.hb.EXPECT().GetEntity(mock.Anything, "qty-changed").Return(entity("qty-changed", t1, "Coffee"), nil)
 	d.hb.EXPECT().GetEntity(mock.Anything, "renamed").Return(entity("renamed", t1, "Better name"), nil)
 	d.hb.EXPECT().GetEntity(mock.Anything, "new").Return(entity("new", t0, "New thing"), nil)
-	d.points.EXPECT().SetPayload(mock.Anything, "qty-changed", map[string]any{"updated_at": t1.Format(time.RFC3339Nano)}).Return(nil)
+	untagged := entity("untagged", t0, "Coffee")
+	untagged.PurchaseFrom = "Spar"
+	d.hb.EXPECT().GetEntity(mock.Anything, "untagged").Return(untagged, nil)
+	d.vendors.EXPECT().ListVendors(mock.Anything).Return(map[string][]string{
+		"same":       {"Lidl", "LIDL"},
+		"new-vendor": {"Lidl", "Spar"},
+	}, nil)
+	d.points.EXPECT().SetPayload(mock.Anything, "qty-changed", map[string]any{
+		"updated_at": t1.Format(time.RFC3339Nano), "homebox_vendor": "", "vendors": []string{}, "vendor_keys": []string{},
+	}).Return(nil)
+	d.points.EXPECT().SetPayload(mock.Anything, "new-vendor", map[string]any{
+		"homebox_vendor": "", "vendors": []string{"Lidl", "Spar"}, "vendor_keys": []string{"lidl", "spar"},
+	}).Return(nil)
+	d.points.EXPECT().SetPayload(mock.Anything, "untagged", map[string]any{
+		"updated_at": t0.Format(time.RFC3339Nano), "homebox_vendor": "Spar", "vendors": []string{"Spar"}, "vendor_keys": []string{"spar"},
+	}).Return(nil)
 	d.points.EXPECT().Delete(mock.Anything, []string{"gone"}).Return(nil)
 
 	stats, err := d.svc.Sync(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, 4, stats.Seen)
+	assert.Equal(t, 6, stats.Seen)
 	assert.Equal(t, 1, stats.Unchanged)
-	assert.Equal(t, 3, stats.Upserted)
+	assert.Equal(t, 5, stats.Upserted)
 	assert.Equal(t, 1, stats.Deleted)
 }
 

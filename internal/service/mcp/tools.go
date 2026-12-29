@@ -214,7 +214,7 @@ func listTags(ctx context.Context, hb Homebox) (listTagsOutput, error) {
 // --- Matching ---
 
 func (s *server) lookupItem(ctx context.Context, in lookupItemInput) (catalog.LookupResult, error) {
-	res, err := s.deps.Catalog.Resolve(ctx, catalog.LookupQuery{Code: in.Code, Vendor: in.Vendor, Text: in.Text, Limit: in.Limit})
+	res, err := s.deps.Catalog.Resolve(ctx, catalog.LookupQuery{Code: in.Code, Vendor: in.Vendor, VendorOnly: in.VendorOnly, Text: in.Text, Limit: in.Limit})
 	res.Candidates = nonNil(res.Candidates)
 	return res, err
 }

@@ -38,7 +38,7 @@ func (b *base) toolError(tool string, err error) error {
 		apiErr.StatusCode != http.StatusUnauthorized && apiErr.StatusCode != http.StatusForbidden:
 		return err
 	case errors.As(err, &ledgerVE), errors.As(err, &chartVE), errors.As(err, &inputVE),
-		errors.Is(err, catalog.ErrEmptyQuery),
+		errors.Is(err, catalog.ErrEmptyQuery), errors.Is(err, catalog.ErrVendorRequired),
 		errors.Is(err, catalog.ErrNotFound), errors.Is(err, ledger.ErrNotFound), errors.Is(err, homebox.ErrNotFound),
 		errors.Is(err, ledger.ErrInsufficientQuantity):
 		return err

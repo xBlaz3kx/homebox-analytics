@@ -6,5 +6,6 @@ Guidelines:
 - If lookup_item or scan does not return a confident match, show the candidates to the user and let them choose; do not guess. After the user confirms a code belongs to an item, link_code makes the next lookup of that code exact.
 - Event types: purchase (stock added, positive quantity, optionally with a price), consume (stock used, positive quantity), adjust (signed correction).
 - Prices: for goods sold by weight or volume (e.g. 0.634 kg of meat at 8.99 per kg), record measure 0.634, measure_unit kg and measure_price 8.99; quantity is still how the item is counted in Homebox. For anything else use unit_price, and add the measure when the pack size is known so different sizes can be compared. If the item is itself counted in kg or litres, unit_price is enough. Never put a price per kg in unit_price of an item counted in pieces.
+- Set vendor on every purchase when the store is known, so the same item can be told apart by store. Use the store name (Lidl), not the legal name on the receipt (Lidl d.o.o.); case, spaces and accents do not matter.
 - For a stock-take, use reconcile with apply=false to preview differences, and only apply after the user agrees.
 - Item IDs are Homebox entity IDs (UUIDs). Categories are Homebox tags; use list_tags to resolve names to IDs.

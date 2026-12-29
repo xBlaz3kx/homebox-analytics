@@ -17,6 +17,7 @@ import (
 	"github.com/xBlaz3kx/homebox-analytics/internal/pkg/homebox"
 	"github.com/xBlaz3kx/homebox-analytics/internal/pkg/observability"
 	"github.com/xBlaz3kx/homebox-analytics/internal/pkg/search"
+	"github.com/xBlaz3kx/homebox-analytics/internal/pkg/vendor"
 )
 
 var tracer = otel.Tracer("github.com/xBlaz3kx/homebox-analytics/internal/service/catalog")
@@ -51,6 +52,7 @@ type Service struct {
 	cfg      Config
 	homebox  Homebox
 	codes    CodeRepository
+	vendors  VendorRepository
 	searcher Searcher
 	points   PointStore
 	metrics  *metrics
@@ -59,12 +61,12 @@ type Service struct {
 	syncMu sync.Mutex
 }
 
-func NewService(cfg Config, hb Homebox, codes CodeRepository, searcher Searcher, points PointStore) (*Service, error) {
+func NewService(cfg Config, hb Homebox, codes CodeRepository, vendors VendorRepository, searcher Searcher, points PointStore) (*Service, error) {
 	m, err := newMetrics(otel.Meter("homebox-analytics"))
 	if err != nil {
 		return nil, err
 	}
-	return &Service{cfg: cfg, homebox: hb, codes: codes, searcher: searcher, points: points, metrics: m}, nil
+	return &Service{cfg: cfg, homebox: hb, codes: codes, vendors: vendors, searcher: searcher, points: points, metrics: m}, nil
 }
 
 // Resolve finds the item for a code and/or text: learned code links first, then codes stored on
@@ -92,6 +94,9 @@ func (s *Service) Resolve(ctx context.Context, q LookupQuery) (res LookupResult,
 	if q.Code == "" && q.Text == "" {
 		return LookupResult{}, ErrEmptyQuery
 	}
+	if q.VendorOnly && vendor.Key(q.Vendor) == "" {
+		return LookupResult{}, ErrVendorRequired
+	}
 	if q.Limit <= 0 {
 		q.Limit = 5
 	}
@@ -106,11 +111,10 @@ func (s *Service) Resolve(ctx context.Context, q LookupQuery) (res LookupResult,
 		}
 	}
 
-	text := q.Text
-	if text == "" {
-		text = q.Code
+	if q.Text == "" {
+		q.Text = q.Code
 	}
-	return s.hybridMatch(ctx, text, q.Limit)
+	return s.hybridMatch(ctx, q)
 }
 
 func (s *Service) exactMatch(ctx context.Context, code barcode.Code, vendor string) (res LookupResult, found bool, err error) {
@@ -158,8 +162,9 @@ func (s *Service) exactMatch(ctx context.Context, code barcode.Code, vendor stri
 	return res, true, nil
 }
 
-func (s *Service) hybridMatch(ctx context.Context, text string, limit int) (res LookupResult, err error) {
-	ctx, span := tracer.Start(ctx, "catalog.hybridMatch", trace.WithAttributes(attribute.Int("limit", limit)))
+func (s *Service) hybridMatch(ctx context.Context, q LookupQuery) (res LookupResult, err error) {
+	ctx, span := tracer.Start(ctx, "catalog.hybridMatch", trace.WithAttributes(
+		attribute.Int("limit", q.Limit), attribute.String("vendor", q.Vendor), attribute.Bool("vendor_only", q.VendorOnly)))
 	defer func() {
 		span.SetAttributes(attribute.Bool("confident", res.Confident), attribute.Int("candidates", len(res.Candidates)))
 		if len(res.Candidates) > 0 {
@@ -168,8 +173,14 @@ func (s *Service) hybridMatch(ctx context.Context, text string, limit int) (res 
 		observability.End(span, &err)
 	}()
 
+	vendorKey := vendor.Key(q.Vendor)
+	var filter *search.Filter
+	if q.VendorOnly {
+		filter = &search.Filter{Field: fieldVendorKeys, Any: []string{vendorKey}}
+	}
+
 	start := time.Now()
-	hits, err := s.searcher.Search(ctx, text, nil, limit)
+	hits, err := s.searcher.Search(ctx, q.Text, filter, q.Limit)
 	s.metrics.searchDuration.Record(ctx, time.Since(start).Seconds())
 	if err != nil {
 		return LookupResult{}, fmt.Errorf("hybrid search: %w", err)
@@ -178,31 +189,54 @@ func (s *Service) hybridMatch(ctx context.Context, text string, limit int) (res 
 		return LookupResult{MatchType: MatchNone, Candidates: []Candidate{}}, nil
 	}
 
+	top := hits[0].Similarity
 	res = LookupResult{MatchType: MatchHybrid}
+	res.Confident = top >= s.cfg.MinSimilarity && (len(hits) == 1 || top-hits[1].Similarity >= s.cfg.MinMargin)
+	if !res.Confident && vendorKey != "" {
+		preferVendor(hits, vendorKey, s.cfg.MinMargin)
+	}
 	for _, h := range hits {
 		res.Candidates = append(res.Candidates, toCandidate(h, h.Score))
 	}
-
-	top := hits[0].Similarity
-	res.Confident = top >= s.cfg.MinSimilarity && (len(hits) == 1 || top-hits[1].Similarity >= s.cfg.MinMargin)
 	return res, nil
 }
 
+// preferVendor moves hits tagged with the vendor ahead of others that match the text about equally
+// well. It only reorders candidates of an unsure match and never makes it confident: an item not
+// bought at this vendor before may still be the right one.
+func preferVendor(hits []search.Hit, vendorKey string, margin float64) {
+	top := hits[0].Similarity
+	rank := func(h search.Hit) int {
+		if top-h.Similarity < margin && slices.Contains(payloadStrings(h.Payload, fieldVendorKeys), vendorKey) {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(hits, func(a, b search.Hit) int { return rank(a) - rank(b) })
+}
+
 func toCandidate(h search.Hit, score float64) Candidate {
-	c := Candidate{ItemID: h.ID, Score: score, Similarity: h.Similarity, Tags: []string{}}
+	c := Candidate{ItemID: h.ID, Score: score, Similarity: h.Similarity}
 	if id, ok := h.Payload[fieldItemID].(string); ok && id != "" {
 		c.ItemID = id
 	}
 	c.Name, _ = h.Payload[fieldName].(string)
 	c.Location, _ = h.Payload[fieldLocation].(string)
-	if names, ok := h.Payload[fieldTagNames].([]any); ok {
-		for _, n := range names {
-			if s, ok := n.(string); ok {
-				c.Tags = append(c.Tags, s)
-			}
+	c.Tags = payloadStrings(h.Payload, fieldTagNames)
+	c.Vendors = payloadStrings(h.Payload, fieldVendors)
+	return c
+}
+
+// payloadStrings reads a list of strings from a stored payload; it is never nil.
+func payloadStrings(payload map[string]any, field string) []string {
+	out := []string{}
+	values, _ := payload[field].([]any)
+	for _, v := range values {
+		if s, ok := v.(string); ok {
+			out = append(out, s)
 		}
 	}
-	return c
+	return out
 }
 
 // LinkCode stores a code -> item mapping so future lookups of this code are exact.

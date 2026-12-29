@@ -9,6 +9,7 @@ internal/pkg/               reusable, domain-agnostic
   embeddings                OpenAI-compatible /v1/embeddings client (Ollama, Bifrost, OpenAI, ...)
   qdrant                    search.Index on Qdrant: named dense + IDF sparse vectors, RRF fusion
   search                    Embedder/Index interfaces, sparse encoder, HybridSearch
+  vendor                    vendor name comparison (case, spacing, punctuation and accents ignored)
   barcode                   GTIN normalization (EAN-8/13, UPC-A/E, GTIN-14) and code cleanup
   database                  pgx pool (OTel traced) + embedded goose migrations
   observability             OTel traces/metrics/logs over OTLP, zap bridge
@@ -26,7 +27,7 @@ internal/service/           domain
 
 - **Homebox** is the source of truth for items and their quantity. The ledger writes the resulting quantity back to Homebox after every event.
 - **Postgres** holds only data that exists nowhere else: `events`, `reconciliations` and `item_codes`. `item_codes` stores code-to-item links that were learned or added manually.
-- **Qdrant** stores one point per Homebox item. Each point has its vectors plus a payload with the name, tags, location and normalized codes, and a content hash.
+- **Qdrant** stores one point per Homebox item. Each point has its vectors plus a payload with the name, tags, vendors, location and normalized codes, and a content hash.
 - There is no item cache: names and category membership are read live from Homebox.
 
 ## Matching
@@ -40,11 +41,20 @@ Item lookup accepts an EAN/UPC/GTIN, a vendor's own SKU, or a receipt line like 
 
 `POST /api/v1/codes`, or `POST /api/v1/scan` with `"learn": true`, links a vendor code to an item, so the next scan of that code is an exact match.
 
+### Vendors
+
+Every item is tagged with the stores it is known from: the vendors of its purchase events, the vendors of its linked codes and the "purchased from" field in Homebox. Lookups return them as `vendors`.
+
+- When a lookup has a `vendor` and several items match the text about equally well (within `matching.min_margin`), items of that vendor are listed first. This never turns an unsure match into a confident one, because the item may simply be new at that store.
+- `vendor_only=true` limits text matches to items of that vendor.
+- Vendor names are compared ignoring case, spacing, punctuation and accents, so `LIDL` and `Lidl` are one store. `Spar` and `Interspar` stay separate. Names are stored as they were sent.
+- Vendors are not part of the embedded text, as that would make unrelated items of one store look similar.
+
 The text that gets embedded for each item is built from `internal/service/catalog/templates/document.tmpl`.
 
 ## Sync
 
-On startup and then every `sync.interval`, the service lists Homebox items and fetches details only for items whose `updatedAt` changed. It re-embeds an item only when its content hash changed, so quantity updates don't trigger re-embedding. Points for items deleted or archived in Homebox are removed. Changing the embedding model re-embeds everything. Changing the vector dimension requires deleting the collection, and startup will tell you so.
+On startup and then every `sync.interval`, the service lists Homebox items and fetches details only for items whose `updatedAt` changed. It re-embeds an item only when its content hash changed, so quantity updates don't trigger re-embedding. Vendor tags are refreshed on every sync, also without re-embedding. Points for items deleted or archived in Homebox are removed. Changing the embedding model re-embeds everything. Changing the vector dimension requires deleting the collection, and startup will tell you so.
 
 ## Ledger and reconciliation
 

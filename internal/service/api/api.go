@@ -149,7 +149,8 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		chartVE  *analytics.ValidationError
 	)
 	switch {
-	case errors.As(err, &bad), errors.As(err, &ledgerVE), errors.As(err, &chartVE), errors.Is(err, catalog.ErrEmptyQuery):
+	case errors.As(err, &bad), errors.As(err, &ledgerVE), errors.As(err, &chartVE), errors.Is(err, catalog.ErrEmptyQuery),
+		errors.Is(err, catalog.ErrVendorRequired):
 		status = http.StatusBadRequest
 	case errors.Is(err, catalog.ErrNotFound), errors.Is(err, ledger.ErrNotFound), errors.Is(err, homebox.ErrNotFound):
 		status = http.StatusNotFound

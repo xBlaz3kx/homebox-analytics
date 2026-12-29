@@ -3,19 +3,28 @@ package catalog
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/xBlaz3kx/homebox-analytics/internal/pkg/barcode"
+	"github.com/xBlaz3kx/homebox-analytics/internal/pkg/vendor"
 )
 
 type CodeRepository interface {
 	// Find returns the link for code, preferring a vendor-specific link over a global one.
+	// Vendor names are compared by vendor.Key.
 	Find(ctx context.Context, code barcode.Code, vendor string) (*CodeLink, error)
 	Upsert(ctx context.Context, link CodeLink) (*CodeLink, error)
 	ListByItem(ctx context.Context, itemID string) ([]CodeLink, error)
 	Delete(ctx context.Context, id string) error
+}
+
+type VendorRepository interface {
+	// ListVendors returns the vendors each item was purchased from or has linked codes of, most
+	// used first. The same vendor may appear in several spellings.
+	ListVendors(ctx context.Context) (map[string][]string, error)
 }
 
 type PostgresCodeRepository struct {
@@ -37,15 +46,36 @@ func scanLink(row pgx.Row) (*CodeLink, error) {
 	return &l, err
 }
 
-func (r *PostgresCodeRepository) Find(ctx context.Context, code barcode.Code, vendor string) (*CodeLink, error) {
-	return scanLink(r.pool.QueryRow(ctx, `
+func (r *PostgresCodeRepository) Find(ctx context.Context, code barcode.Code, vendorName string) (*CodeLink, error) {
+	links, err := r.list(ctx, `
 		SELECT `+codeColumns+` FROM item_codes
-		WHERE code_type = $1 AND code = $2 AND vendor IN ($3, '')
-		ORDER BY (vendor = $3) DESC
-		LIMIT 1`, code.Type, code.Value, vendor))
+		WHERE code_type = $1 AND code = $2
+		ORDER BY (vendor = $3) DESC, created_at DESC`, code.Type, code.Value, vendorName)
+	if err != nil {
+		return nil, err
+	}
+	for _, key := range []string{vendor.Key(vendorName), ""} {
+		for _, l := range links {
+			if vendor.Key(l.Vendor) == key {
+				return &l, nil
+			}
+		}
+	}
+	return nil, ErrNotFound
 }
 
+// Upsert stores the link. A link of the same code and vendor is replaced even if the vendor was
+// spelled differently.
 func (r *PostgresCodeRepository) Upsert(ctx context.Context, l CodeLink) (*CodeLink, error) {
+	l.Vendor = strings.TrimSpace(l.Vendor)
+	existing, err := r.Find(ctx, barcode.Code{Value: l.Code, Type: l.CodeType}, l.Vendor)
+	switch {
+	case err == nil && vendor.Same(existing.Vendor, l.Vendor):
+		l.Vendor = existing.Vendor
+	case err != nil && !errors.Is(err, ErrNotFound):
+		return nil, err
+	}
+
 	return scanLink(r.pool.QueryRow(ctx, `
 		INSERT INTO item_codes (code, code_type, item_id, source, vendor)
 		VALUES ($1, $2, $3, $4, $5)
@@ -54,7 +84,11 @@ func (r *PostgresCodeRepository) Upsert(ctx context.Context, l CodeLink) (*CodeL
 }
 
 func (r *PostgresCodeRepository) ListByItem(ctx context.Context, itemID string) ([]CodeLink, error) {
-	rows, err := r.pool.Query(ctx, `SELECT `+codeColumns+` FROM item_codes WHERE item_id = $1 ORDER BY created_at`, itemID)
+	return r.list(ctx, `SELECT `+codeColumns+` FROM item_codes WHERE item_id = $1 ORDER BY created_at`, itemID)
+}
+
+func (r *PostgresCodeRepository) list(ctx context.Context, query string, args ...any) ([]CodeLink, error) {
+	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -80,4 +114,29 @@ func (r *PostgresCodeRepository) Delete(ctx context.Context, id string) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+func (r *PostgresCodeRepository) ListVendors(ctx context.Context) (map[string][]string, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT item_id, vendor FROM (
+			SELECT item_id, vendor FROM events WHERE type = 'purchase' AND vendor <> ''
+			UNION ALL
+			SELECT item_id, vendor FROM item_codes WHERE vendor <> ''
+		) v
+		GROUP BY item_id, vendor
+		ORDER BY item_id, count(*) DESC, vendor`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	vendors := map[string][]string{}
+	for rows.Next() {
+		var itemID, name string
+		if err := rows.Scan(&itemID, &name); err != nil {
+			return nil, err
+		}
+		vendors[itemID] = append(vendors[itemID], name)
+	}
+	return vendors, rows.Err()
 }
