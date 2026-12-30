@@ -408,7 +408,8 @@ components:
         spend = purchased units x unit_price; quantity = stock level carried forward; events = count;
         price = average price paid per item, weighted by amount; price_index = price level relative
         to 100 at the start, for an item, category or total. Price is per kg or litre for items
-        bought with a measure, otherwise per unit, and can only be grouped by item. An index
+        bought with a measure, otherwise per unit, and can only be grouped by item. Buckets without a
+        purchase repeat the last known price. An index
         combines items by their share of spend in the range.
     Interval:
       type: string
@@ -608,4 +609,3 @@ components:
                   properties:
                     t: { type: string, format: date-time }
                     v: { type: number }
-                    carried: { type: boolean, description: Price repeated from an earlier bucket because nothing was bought in this one }

@@ -122,15 +122,14 @@ func comparable(purchases []Purchase, currency string, from time.Time) (map[stri
 
 // priceRow is an item's price per bucket.
 type priceRow struct {
-	// prices are 0 until the first known price, then carried forward across empty buckets.
+	// prices are 0 until the first known price, then repeated across empty buckets.
 	prices []float64
-	bought []bool
 	// spend is the total paid within the buckets.
 	spend float64
 }
 
 func (ip itemPrices) row(starts []time.Time, interval Interval) priceRow {
-	row := priceRow{prices: make([]float64, len(starts)), bought: make([]bool, len(starts))}
+	row := priceRow{prices: make([]float64, len(starts))}
 	loc := starts[0].Location()
 
 	byBucket := map[string][]Purchase{}
@@ -151,7 +150,6 @@ func (ip itemPrices) row(starts []time.Time, interval Interval) priceRow {
 	for i, b := range starts {
 		if ps := byBucket[b.Format(bucketLayout)]; len(ps) > 0 {
 			price = ip.average(ps)
-			row.bought[i] = true
 			for _, p := range ps {
 				row.spend += p.paid()
 			}
@@ -166,7 +164,7 @@ func (r priceRow) points(starts []time.Time) []Point {
 	pts := []Point{}
 	for i, b := range starts {
 		if r.prices[i] > 0 {
-			pts = append(pts, Point{T: b, V: r.prices[i], Carried: !r.bought[i]})
+			pts = append(pts, Point{T: b, V: r.prices[i]})
 		}
 	}
 	return pts
@@ -180,7 +178,7 @@ func indexPoints(starts []time.Time, rows []priceRow) []Point {
 	pts := []Point{}
 	index := 100.0
 	for i, b := range starts {
-		var known, bought bool
+		var known bool
 		var change, weight float64
 		for _, r := range rows {
 			// Items not bought in the range have no weight and no price movement.
@@ -188,7 +186,6 @@ func indexPoints(starts []time.Time, rows []priceRow) []Point {
 				continue
 			}
 			known = true
-			bought = bought || r.bought[i]
 			if i > 0 && r.prices[i-1] > 0 {
 				change += r.spend * math.Log(r.prices[i]/r.prices[i-1])
 				weight += r.spend
@@ -198,7 +195,7 @@ func indexPoints(starts []time.Time, rows []priceRow) []Point {
 			index *= math.Exp(change / weight)
 		}
 		if known {
-			pts = append(pts, Point{T: b, V: index, Carried: !bought})
+			pts = append(pts, Point{T: b, V: index})
 		}
 	}
 	return pts
