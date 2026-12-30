@@ -78,8 +78,6 @@ func (q Query) allCategories() bool {
 type Point struct {
 	T time.Time `json:"t"`
 	V float64   `json:"v"`
-	// Carried marks a price repeated from an earlier bucket because nothing was bought in this one.
-	Carried bool `json:"carried,omitempty"`
 }
 
 type SeriesKind string

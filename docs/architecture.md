@@ -59,7 +59,7 @@ On startup and then every `sync.interval`, the service lists Homebox items and f
 
 Two metrics follow prices:
 
-- `price` is the total paid divided by the amount bought, per item. Buckets without a purchase repeat the last known price and are marked `carried`.
+- `price` is the total paid divided by the amount bought, per item. Buckets without a purchase repeat the last known price.
 - `price_index` starts at 100 and combines items, so it also works per category. Each bucket applies the geometric mean of the items' price changes, weighted by their share of spend in the range. A new item doesn't move the index, and a temporary discount returns it to where it was. The weights depend on the range, so compare values within one chart only.
 
 Currencies are never converted. Purchases without one count as `pricing.default_currency`.

@@ -43,7 +43,7 @@ func monthly(metric Metric) Query {
 	return Query{Metric: metric, Interval: IntervalMonth, From: day(1, 1), To: day(4, 30)}
 }
 
-func TestPriceIsWeightedAndCarried(t *testing.T) {
+func TestPriceIsWeightedAndRepeated(t *testing.T) {
 	q := monthly(MetricPrice)
 	q.Items = []string{"coffee"}
 	chart, err := priceService(buy("coffee", day(2, 1), 1, 10), buy("coffee", day(2, 9), 3, 8), buy("coffee", day(4, 1), 1, 9)).
@@ -57,7 +57,6 @@ func TestPriceIsWeightedAndCarried(t *testing.T) {
 	assert.Equal(t, UnitItem, s.Unit)
 	require.Len(t, s.Points, 3, "no point before the first purchase")
 	assert.Equal(t, []float64{8.5, 8.5, 9}, pointValues(s))
-	assert.Equal(t, []bool{false, true, false}, []bool{s.Points[0].Carried, s.Points[1].Carried, s.Points[2].Carried})
 }
 
 func TestPriceStartsFromLastKnownPrice(t *testing.T) {
@@ -123,7 +122,6 @@ func TestPriceIndex(t *testing.T) {
 		assert.Equal(t, "Food", s.Name)
 		assert.Equal(t, KindCategory, s.Kind)
 		assert.InDeltaSlice(t, []float64{100, 111.56, 111.56, 111.56}, pointValues(s), 0.01)
-		assert.True(t, s.Points[2].Carried)
 	})
 
 	t.Run("a temporary discount leaves no trace", func(t *testing.T) {
