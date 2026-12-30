@@ -294,6 +294,17 @@ func TestEndToEnd(t *testing.T) {
 		assert.Equal(t, 3.0, *fixed.Measure.Price)
 		assert.Equal(t, 2.0, fake.quantity("rice"), "corrections leave the quantity alone")
 
+		var stored string
+		require.NoError(t, pool.QueryRow(ctx, `SELECT measure::text FROM events WHERE id::text = $1`, ev.ID).Scan(&stored))
+		assert.JSONEq(t, `{"amount": 0.5, "unit": "kg"}`, stored, "the price is derived, not stored")
+		var unmeasured int
+		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM events WHERE item_id = 'spaghetti' AND measure IS NULL`).Scan(&unmeasured))
+		assert.Equal(t, 3, unmeasured)
+		for _, bad := range []string{`{}`, `null`, `{"amount": 1}`, `{"unit": "kg"}`, `{"amount": 0, "unit": "kg"}`, `{"amount": 1, "unit": "g"}`} {
+			_, err = pool.Exec(ctx, `UPDATE events SET measure = $2::text::jsonb WHERE id::text = $1`, ev.ID, bad)
+			assert.ErrorContains(t, err, "events_measure_valid", bad)
+		}
+
 		for _, id := range []string{"not-a-uuid", "00000000-0000-0000-0000-000000000000"} {
 			_, err = led.CorrectPurchase(ctx, id, ledger.PurchaseCorrection{UnitPrice: &newPerKg})
 			assert.ErrorIs(t, err, ledger.ErrNotFound)
