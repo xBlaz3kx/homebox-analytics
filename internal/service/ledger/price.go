@@ -100,12 +100,12 @@ func (e *Event) deriveMeasurePrice() {
 	}
 }
 
-// measureColumns are the database values of a measure.
-func (e *Event) measureColumns() (*float64, string) {
+// storedMeasure is the measure as saved in the database, without the derived price.
+func (e *Event) storedMeasure() *Measure {
 	if e.Measure == nil {
-		return nil, ""
+		return nil
 	}
-	return &e.Measure.Amount, e.Measure.Unit
+	return &Measure{Amount: e.Measure.Amount, Unit: e.Measure.Unit}
 }
 
 func normalizeCurrency(c string) string { return strings.ToUpper(strings.TrimSpace(c)) }

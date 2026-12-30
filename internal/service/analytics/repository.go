@@ -101,7 +101,7 @@ func (r *PostgresRepository) QuantityBefore(ctx context.Context, itemIDs []strin
 
 func (r *PostgresRepository) Purchases(ctx context.Context, itemIDs []string, to time.Time) ([]Purchase, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT item_id, delta::float8, unit_price::float8, measure::float8, measure_unit, currency, vendor, occurred_at
+		SELECT item_id, delta::float8, unit_price::float8, (measure ->> 'amount')::float8, COALESCE(measure ->> 'unit', ''), currency, vendor, occurred_at
 		FROM events
 		WHERE item_id = ANY($1) AND type = 'purchase' AND occurred_at < $2
 		ORDER BY occurred_at, created_at`, itemIDs, to)
