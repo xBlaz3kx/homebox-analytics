@@ -1,12 +1,19 @@
 package recappdf
 
 import (
+	_ "embed"
 	"strings"
 
 	"codeberg.org/go-pdf/fpdf"
-	"golang.org/x/image/font/gofont/gobold"
-	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/font/sfnt"
+)
+
+// Inter 4.1, under the SIL Open Font License in fonts/LICENSE.txt.
+var (
+	//go:embed fonts/Inter-Regular.ttf
+	interRegular []byte
+	//go:embed fonts/Inter-Bold.ttf
+	interBold []byte
 )
 
 // Pages are 16:9 slides, in millimetres.
@@ -17,7 +24,7 @@ const (
 
 	regular = ""
 	bold    = "B"
-	font    = "Go"
+	font    = "Inter"
 )
 
 type rgb struct{ r, g, b int }
@@ -41,7 +48,7 @@ type canvas struct {
 }
 
 func newCanvas() (*canvas, error) {
-	glyphs, err := sfnt.Parse(goregular.TTF)
+	glyphs, err := sfnt.Parse(interRegular)
 	if err != nil {
 		return nil, err
 	}
@@ -49,8 +56,8 @@ func newCanvas() (*canvas, error) {
 	pdf.SetMargins(0, 0, 0)
 	pdf.SetCellMargin(0)
 	pdf.SetAutoPageBreak(false, 0)
-	pdf.AddUTF8FontFromBytes(font, regular, goregular.TTF)
-	pdf.AddUTF8FontFromBytes(font, bold, gobold.TTF)
+	pdf.AddUTF8FontFromBytes(font, regular, interRegular)
+	pdf.AddUTF8FontFromBytes(font, bold, interBold)
 	return &canvas{pdf: pdf, glyphs: glyphs}, nil
 }
 

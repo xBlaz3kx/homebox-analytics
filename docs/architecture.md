@@ -60,7 +60,7 @@ On startup and then every `sync.interval`, the service lists Homebox items and f
 
 `/api/v1/recap` is computed on request from the events of the year and the one before, plus the item list from Homebox. Nothing is stored. Events of deleted items still count, under the name "Deleted item" and without a category, because their name and tags are gone. Currencies are never added together, and purchases without one count as `pricing.default_currency`.
 
-`/api/v1/recap.pdf` draws the same data with fpdf and the embedded Go fonts, so the image needs no browser or system fonts. Characters the font lacks, such as emoji, are dropped from names.
+`/api/v1/recap.pdf` draws the same data with fpdf and an embedded copy of the Inter font, so the image needs no browser or system fonts. Characters the font lacks, such as emoji, are dropped from names.
 
 ## Observability
 

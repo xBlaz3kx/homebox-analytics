@@ -103,7 +103,8 @@ func (d *deck) comparedNote() string {
 	return "Changes compare only " + strings.TrimSuffix(dates(c.From, end), " "+strconv.Itoa(d.recap.Year)) + " of both years."
 }
 
-// row is a line of a ranked list. Share is the length of its bar, from 0 to 1.
+// row is a line of a ranked list. Share is the length of its bar, from 0 to 1, and trend its colour:
+// black without one.
 type row struct {
 	name, value, note string
 	share             float64
@@ -123,9 +124,13 @@ func (d *deck) list(title string, rows []row) {
 		d.text(pageWidth-margin-valueWidth, y, valueWidth, r.value, style{regular, 15 * scale, black, "R"})
 		barY := y + lineHeight(15*scale) + 0.8*scale
 		if r.share > 0 {
-			d.bar(rightX, barY, math.Max(1, rightWidth*math.Min(1, r.share)), 1.2*scale, black)
+			color := black
+			if r.trend != nil {
+				color = changeColor(*r.trend)
+			}
+			d.bar(rightX, barY, math.Max(1, rightWidth*math.Min(1, r.share)), 1.6*scale, color)
 		}
-		noteY := barY + 2.2*scale
+		noteY := barY + 2.6*scale
 		d.text(rightX, noteY, rightWidth-changeWidth-3, r.note, style{regular, 12 * scale, black, "L"})
 		if r.trend != nil {
 			d.text(pageWidth-margin-changeWidth, noteY, changeWidth, changeText(*r.trend), style{bold, 12 * scale, changeColor(*r.trend), "R"})
