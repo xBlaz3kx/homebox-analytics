@@ -42,6 +42,6 @@ Four ways to read prices back:
 - `/api/v1/prices/changes?direction=up` lists what got more expensive.
 - `/api/v1/prices/vendors?items=...` is the average price per vendor, cheapest first. Purchases without a vendor are left out and counted in `skipped`.
 
-Prices are per kg or litre once an item has a purchase with a measure, and per unit otherwise. Purchases that can't be compared (no price, another currency, or no weight) are left out; `/api/v1/prices/changes` counts them in `skipped`. Add the missing details with `PATCH /api/v1/events/{id}`.
+Prices are per kg or litre once an item has a purchase with a measure, and per unit otherwise. Purchases that can't be compared (no price, another currency, or no weight) are left out; `/api/v1/prices/changes` and `/api/v1/prices/vendors` count them in `skipped`. Add the missing details with `PATCH /api/v1/events/{id}`.
 
 See [architecture.md](architecture.md) for how lookups are matched and how quantities flow back to Homebox.

@@ -100,6 +100,8 @@ func (s *Service) VendorPrices(ctx context.Context, q VendorPricesQuery) (_ *Ven
 		skipped.NoVendor = noVendor
 	}
 	out.Skipped = skipped
+	skipped.trace(span)
+	span.SetAttributes(attribute.Int("purchases.skipped.no_vendor", noVendor))
 
 	spread := func(i ItemVendorPrices) float64 {
 		if len(i.Vendors) == 1 {
