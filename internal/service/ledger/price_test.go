@@ -2,6 +2,7 @@ package ledger_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -54,18 +55,51 @@ func TestRecordEventRejectsInvalidPricing(t *testing.T) {
 	}
 }
 
+func echoPurchase(_ context.Context, e ledger.Event) (*ledger.Event, error) { return &e, nil }
+
+func TestCorrectPurchaseRollsBackOnFailure(t *testing.T) {
+	begin := func(t *testing.T) (*ledger.Service, *mocks.MockTx) {
+		repo, tx := mocks.NewMockRepository(t), mocks.NewMockTx(t)
+		repo.EXPECT().BeginPurchase(mock.Anything, "ev").Return(tx, &ledger.Event{ID: "ev", Type: ledger.EventPurchase, Delta: 1}, nil)
+		tx.EXPECT().Rollback(mock.Anything).Return(nil).Once()
+		svc, err := ledger.NewService(repo, mocks.NewMockInventory(t), zap.NewNop())
+		require.NoError(t, err)
+		return svc, tx
+	}
+
+	t.Run("update", func(t *testing.T) {
+		svc, tx := begin(t)
+		tx.EXPECT().UpdatePurchase(mock.Anything, mock.Anything).Return(nil, errors.New("boom"))
+		_, err := svc.CorrectPurchase(context.Background(), "ev", ledger.PurchaseCorrection{UnitPrice: new(5.0)})
+		assert.ErrorContains(t, err, "update purchase")
+	})
+
+	t.Run("commit", func(t *testing.T) {
+		svc, tx := begin(t)
+		tx.EXPECT().UpdatePurchase(mock.Anything, mock.Anything).RunAndReturn(echoPurchase)
+		tx.EXPECT().Commit(mock.Anything).Return(errors.New("conn lost"))
+		_, err := svc.CorrectPurchase(context.Background(), "ev", ledger.PurchaseCorrection{UnitPrice: new(5.0)})
+		assert.ErrorContains(t, err, "commit")
+	})
+}
+
 func TestCorrectPurchase(t *testing.T) {
 	repo := mocks.NewMockRepository(t)
 	svc, err := ledger.NewService(repo, mocks.NewMockInventory(t), zap.NewNop())
 	require.NoError(t, err)
 
 	stored := ledger.Event{ID: "ev", Type: ledger.EventPurchase, Delta: 2, UnitPrice: new(50.0), Vendor: "shop"}
-	repo.EXPECT().UpdatePurchase(mock.Anything, "ev", mock.Anything).RunAndReturn(
-		func(_ context.Context, _ string, fn func(*ledger.Event) error) (*ledger.Event, error) {
+	tx := mocks.NewMockTx(t)
+	repo.EXPECT().BeginPurchase(mock.Anything, "ev").RunAndReturn(
+		func(context.Context, string) (ledger.Tx, *ledger.Event, error) {
 			e := stored
-			return &e, fn(&e)
+			return tx, &e, nil
 		})
-	repo.EXPECT().UpdatePurchase(mock.Anything, "missing", mock.Anything).Return(nil, ledger.ErrNotFound)
+	repo.EXPECT().BeginPurchase(mock.Anything, "missing").Return(nil, nil, ledger.ErrNotFound)
+	tx.EXPECT().UpdatePurchase(mock.Anything, mock.Anything).RunAndReturn(echoPurchase).Times(3)
+	tx.EXPECT().Commit(mock.Anything).Return(nil).Times(3)
+	// Only the invalid correction below is rolled back.
+	tx.EXPECT().Rollback(mock.Anything).Return(nil).Once()
 
 	ev, err := svc.CorrectPurchase(context.Background(), "ev", ledger.PurchaseCorrection{UnitPrice: new(5.0)})
 	require.NoError(t, err)

@@ -108,19 +108,37 @@ func (s *Service) CorrectPurchase(ctx context.Context, id string, in PurchaseCor
 	if in.UnitPrice == nil && in.Measure == nil && in.Currency == nil && in.Vendor == nil {
 		return nil, &ValidationError{"nothing to change"}
 	}
-	ev, err := s.repo.UpdatePurchase(ctx, id, func(e *Event) error {
-		if in.Currency != nil {
-			e.Currency = normalizeCurrency(*in.Currency)
-		}
-		if in.Vendor != nil {
-			e.Vendor = *in.Vendor
-		}
-		return e.setPrice(in.UnitPrice, in.Measure)
-	})
+
+	tx, event, err := s.repo.BeginPurchase(ctx, id)
 	if errors.Is(err, ErrNotFound) {
 		return nil, fmt.Errorf("purchase %s: %w", id, ErrNotFound)
 	}
-	return ev, err
+	if err != nil {
+		return nil, fmt.Errorf("begin transaction: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback(ctx)
+		}
+	}()
+
+	if err = event.setPrice(in.UnitPrice, in.Measure); err != nil {
+		return nil, err
+	}
+	if in.Currency != nil {
+		event.Currency = normalizeCurrency(*in.Currency)
+	}
+	if in.Vendor != nil {
+		event.Vendor = *in.Vendor
+	}
+
+	if event, err = tx.UpdatePurchase(ctx, *event); err != nil {
+		return nil, fmt.Errorf("update purchase: %w", err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit: %w", err)
+	}
+	return event, nil
 }
 
 // Reconcile compares a counted quantity with Homebox. With Apply, the counted quantity is pushed

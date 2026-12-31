@@ -17,10 +17,19 @@ func NewMockTx(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockTx {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockTx{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -62,7 +71,7 @@ type MockTx_Commit_Call struct {
 
 // Commit is a helper method to define mock.On call
 //   - ctx context.Context
-func (_e *MockTx_Expecter) Commit(ctx interface{}) *MockTx_Commit_Call {
+func (_e *MockTx_Expecter) Commit(ctx any) *MockTx_Commit_Call {
 	return &MockTx_Commit_Call{Call: _e.mock.On("Commit", ctx)}
 }
 
@@ -125,7 +134,7 @@ type MockTx_InsertEvent_Call struct {
 // InsertEvent is a helper method to define mock.On call
 //   - ctx context.Context
 //   - e ledger.Event
-func (_e *MockTx_Expecter) InsertEvent(ctx interface{}, e interface{}) *MockTx_InsertEvent_Call {
+func (_e *MockTx_Expecter) InsertEvent(ctx any, e any) *MockTx_InsertEvent_Call {
 	return &MockTx_InsertEvent_Call{Call: _e.mock.On("InsertEvent", ctx, e)}
 }
 
@@ -193,7 +202,7 @@ type MockTx_InsertReconciliation_Call struct {
 // InsertReconciliation is a helper method to define mock.On call
 //   - ctx context.Context
 //   - r ledger.Reconciliation
-func (_e *MockTx_Expecter) InsertReconciliation(ctx interface{}, r interface{}) *MockTx_InsertReconciliation_Call {
+func (_e *MockTx_Expecter) InsertReconciliation(ctx any, r any) *MockTx_InsertReconciliation_Call {
 	return &MockTx_InsertReconciliation_Call{Call: _e.mock.On("InsertReconciliation", ctx, r)}
 }
 
@@ -249,7 +258,7 @@ type MockTx_Rollback_Call struct {
 
 // Rollback is a helper method to define mock.On call
 //   - ctx context.Context
-func (_e *MockTx_Expecter) Rollback(ctx interface{}) *MockTx_Rollback_Call {
+func (_e *MockTx_Expecter) Rollback(ctx any) *MockTx_Rollback_Call {
 	return &MockTx_Rollback_Call{Call: _e.mock.On("Rollback", ctx)}
 }
 
@@ -272,6 +281,74 @@ func (_c *MockTx_Rollback_Call) Return(err error) *MockTx_Rollback_Call {
 }
 
 func (_c *MockTx_Rollback_Call) RunAndReturn(run func(ctx context.Context) error) *MockTx_Rollback_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpdatePurchase provides a mock function for the type MockTx
+func (_mock *MockTx) UpdatePurchase(ctx context.Context, e ledger.Event) (*ledger.Event, error) {
+	ret := _mock.Called(ctx, e)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdatePurchase")
+	}
+
+	var r0 *ledger.Event
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ledger.Event) (*ledger.Event, error)); ok {
+		return returnFunc(ctx, e)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ledger.Event) *ledger.Event); ok {
+		r0 = returnFunc(ctx, e)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*ledger.Event)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, ledger.Event) error); ok {
+		r1 = returnFunc(ctx, e)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockTx_UpdatePurchase_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdatePurchase'
+type MockTx_UpdatePurchase_Call struct {
+	*mock.Call
+}
+
+// UpdatePurchase is a helper method to define mock.On call
+//   - ctx context.Context
+//   - e ledger.Event
+func (_e *MockTx_Expecter) UpdatePurchase(ctx any, e any) *MockTx_UpdatePurchase_Call {
+	return &MockTx_UpdatePurchase_Call{Call: _e.mock.On("UpdatePurchase", ctx, e)}
+}
+
+func (_c *MockTx_UpdatePurchase_Call) Run(run func(ctx context.Context, e ledger.Event)) *MockTx_UpdatePurchase_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 ledger.Event
+		if args[1] != nil {
+			arg1 = args[1].(ledger.Event)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_UpdatePurchase_Call) Return(event *ledger.Event, err error) *MockTx_UpdatePurchase_Call {
+	_c.Call.Return(event, err)
+	return _c
+}
+
+func (_c *MockTx_UpdatePurchase_Call) RunAndReturn(run func(ctx context.Context, e ledger.Event) (*ledger.Event, error)) *MockTx_UpdatePurchase_Call {
 	_c.Call.Return(run)
 	return _c
 }

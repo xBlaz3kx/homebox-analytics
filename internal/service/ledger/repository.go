@@ -10,9 +10,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Tx is a unit of work holding a per-item lock until commit or rollback.
+// Tx is a unit of work holding a lock on an item or a purchase until commit or rollback.
 type Tx interface {
 	InsertEvent(ctx context.Context, e Event) (*Event, error)
+	// UpdatePurchase saves the price, measure, currency and vendor of a purchase.
+	UpdatePurchase(ctx context.Context, e Event) (*Event, error)
 	InsertReconciliation(ctx context.Context, r Reconciliation) (*Reconciliation, error)
 	Commit(ctx context.Context) error
 	Rollback(ctx context.Context) error
@@ -22,9 +24,9 @@ type Repository interface {
 	// BeginItem starts a transaction and takes an exclusive lock for itemID, serializing
 	// concurrent quantity changes to the same item.
 	BeginItem(ctx context.Context, itemID string) (Tx, error)
-	// UpdatePurchase locks a purchase event, applies fn and saves its price, measure, currency and
-	// vendor. It returns ErrNotFound if there is no purchase with that ID.
-	UpdatePurchase(ctx context.Context, id string, fn func(e *Event) error) (*Event, error)
+	// BeginPurchase starts a transaction and locks a purchase event for correcting it. It returns
+	// ErrNotFound if there is no purchase with that ID.
+	BeginPurchase(ctx context.Context, id string) (Tx, *Event, error)
 	ListEvents(ctx context.Context, f EventFilter) ([]Event, error)
 	ListReconciliations(ctx context.Context, itemID string, limit int) ([]Reconciliation, error)
 }
@@ -55,6 +57,25 @@ func (r *PostgresRepository) BeginItem(ctx context.Context, itemID string) (Tx, 
 	return &pgTx{tx: tx}, nil
 }
 
+func (r *PostgresRepository) BeginPurchase(ctx context.Context, id string) (Tx, *Event, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	e, err := scanEvent(tx.QueryRow(ctx, `
+		SELECT `+eventColumns+` FROM events
+		WHERE id::text = $1 AND type = 'purchase'
+		FOR UPDATE`, id))
+	if err != nil {
+		_ = tx.Rollback(ctx)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil, ErrNotFound
+		}
+		return nil, nil, err
+	}
+	return &pgTx{tx: tx}, e, nil
+}
+
 type pgTx struct {
 	tx pgx.Tx
 }
@@ -76,6 +97,14 @@ func (t *pgTx) InsertEvent(ctx context.Context, e Event) (*Event, error) {
 		e.ItemID, e.Type, e.Delta, e.QuantityAfter, e.UnitPrice, e.storedMeasure(), e.Currency, e.Vendor, e.CodeUsed, e.Note, e.OccurredAt))
 }
 
+func (t *pgTx) UpdatePurchase(ctx context.Context, e Event) (*Event, error) {
+	return scanEvent(t.tx.QueryRow(ctx, `
+		UPDATE events
+		SET unit_price = $2, measure = $3, currency = $4, vendor = $5
+		WHERE id::text = $1
+		RETURNING `+eventColumns, e.ID, e.UnitPrice, e.storedMeasure(), e.Currency, e.Vendor))
+}
+
 const reconciliationColumns = `id::text, item_id, homebox_qty::float8, counted_qty::float8, delta::float8, applied, note, created_at`
 
 func scanReconciliation(row pgx.Row) (*Reconciliation, error) {
@@ -94,35 +123,6 @@ func (t *pgTx) InsertReconciliation(ctx context.Context, r Reconciliation) (*Rec
 
 func (t *pgTx) Commit(ctx context.Context) error   { return t.tx.Commit(ctx) }
 func (t *pgTx) Rollback(ctx context.Context) error { return t.tx.Rollback(ctx) }
-
-func (r *PostgresRepository) UpdatePurchase(ctx context.Context, id string, fn func(e *Event) error) (*Event, error) {
-	var updated *Event
-	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		e, err := scanEvent(tx.QueryRow(ctx, `
-			SELECT `+eventColumns+` FROM events
-			WHERE id::text = $1 AND type = 'purchase'
-			FOR UPDATE`, id))
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if err := fn(e); err != nil {
-			return err
-		}
-		updated, err = scanEvent(tx.QueryRow(ctx, `
-			UPDATE events
-			SET unit_price = $2, measure = $3, currency = $4, vendor = $5
-			WHERE id::text = $1
-			RETURNING `+eventColumns, id, e.UnitPrice, e.storedMeasure(), e.Currency, e.Vendor))
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return updated, nil
-}
 
 func (r *PostgresRepository) ListEvents(ctx context.Context, f EventFilter) ([]Event, error) {
 	if f.Limit <= 0 {

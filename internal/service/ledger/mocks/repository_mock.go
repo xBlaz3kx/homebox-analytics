@@ -115,6 +115,82 @@ func (_c *MockRepository_BeginItem_Call) RunAndReturn(run func(ctx context.Conte
 	return _c
 }
 
+// BeginPurchase provides a mock function for the type MockRepository
+func (_mock *MockRepository) BeginPurchase(ctx context.Context, id string) (ledger.Tx, *ledger.Event, error) {
+	ret := _mock.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for BeginPurchase")
+	}
+
+	var r0 ledger.Tx
+	var r1 *ledger.Event
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (ledger.Tx, *ledger.Event, error)); ok {
+		return returnFunc(ctx, id)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ledger.Tx); ok {
+		r0 = returnFunc(ctx, id)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(ledger.Tx)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) *ledger.Event); ok {
+		r1 = returnFunc(ctx, id)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*ledger.Event)
+		}
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string) error); ok {
+		r2 = returnFunc(ctx, id)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// MockRepository_BeginPurchase_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'BeginPurchase'
+type MockRepository_BeginPurchase_Call struct {
+	*mock.Call
+}
+
+// BeginPurchase is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id string
+func (_e *MockRepository_Expecter) BeginPurchase(ctx any, id any) *MockRepository_BeginPurchase_Call {
+	return &MockRepository_BeginPurchase_Call{Call: _e.mock.On("BeginPurchase", ctx, id)}
+}
+
+func (_c *MockRepository_BeginPurchase_Call) Run(run func(ctx context.Context, id string)) *MockRepository_BeginPurchase_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockRepository_BeginPurchase_Call) Return(tx ledger.Tx, event *ledger.Event, err error) *MockRepository_BeginPurchase_Call {
+	_c.Call.Return(tx, event, err)
+	return _c
+}
+
+func (_c *MockRepository_BeginPurchase_Call) RunAndReturn(run func(ctx context.Context, id string) (ledger.Tx, *ledger.Event, error)) *MockRepository_BeginPurchase_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListEvents provides a mock function for the type MockRepository
 func (_mock *MockRepository) ListEvents(ctx context.Context, f ledger.EventFilter) ([]ledger.Event, error) {
 	ret := _mock.Called(ctx, f)
@@ -253,80 +329,6 @@ func (_c *MockRepository_ListReconciliations_Call) Return(reconciliations []ledg
 }
 
 func (_c *MockRepository_ListReconciliations_Call) RunAndReturn(run func(ctx context.Context, itemID string, limit int) ([]ledger.Reconciliation, error)) *MockRepository_ListReconciliations_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// UpdatePurchase provides a mock function for the type MockRepository
-func (_mock *MockRepository) UpdatePurchase(ctx context.Context, id string, fn func(e *ledger.Event) error) (*ledger.Event, error) {
-	ret := _mock.Called(ctx, id, fn)
-
-	if len(ret) == 0 {
-		panic("no return value specified for UpdatePurchase")
-	}
-
-	var r0 *ledger.Event
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, func(e *ledger.Event) error) (*ledger.Event, error)); ok {
-		return returnFunc(ctx, id, fn)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, func(e *ledger.Event) error) *ledger.Event); ok {
-		r0 = returnFunc(ctx, id, fn)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*ledger.Event)
-		}
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, func(e *ledger.Event) error) error); ok {
-		r1 = returnFunc(ctx, id, fn)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// MockRepository_UpdatePurchase_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdatePurchase'
-type MockRepository_UpdatePurchase_Call struct {
-	*mock.Call
-}
-
-// UpdatePurchase is a helper method to define mock.On call
-//   - ctx context.Context
-//   - id string
-//   - fn func(e *ledger.Event) error
-func (_e *MockRepository_Expecter) UpdatePurchase(ctx any, id any, fn any) *MockRepository_UpdatePurchase_Call {
-	return &MockRepository_UpdatePurchase_Call{Call: _e.mock.On("UpdatePurchase", ctx, id, fn)}
-}
-
-func (_c *MockRepository_UpdatePurchase_Call) Run(run func(ctx context.Context, id string, fn func(e *ledger.Event) error)) *MockRepository_UpdatePurchase_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 string
-		if args[1] != nil {
-			arg1 = args[1].(string)
-		}
-		var arg2 func(e *ledger.Event) error
-		if args[2] != nil {
-			arg2 = args[2].(func(e *ledger.Event) error)
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-		)
-	})
-	return _c
-}
-
-func (_c *MockRepository_UpdatePurchase_Call) Return(event *ledger.Event, err error) *MockRepository_UpdatePurchase_Call {
-	_c.Call.Return(event, err)
-	return _c
-}
-
-func (_c *MockRepository_UpdatePurchase_Call) RunAndReturn(run func(ctx context.Context, id string, fn func(e *ledger.Event) error) (*ledger.Event, error)) *MockRepository_UpdatePurchase_Call {
 	_c.Call.Return(run)
 	return _c
 }
