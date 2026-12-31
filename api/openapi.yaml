@@ -280,6 +280,43 @@ paths:
               schema: { $ref: '#/components/schemas/Chart' }
         '400': { $ref: '#/components/responses/Error' }
 
+  /api/v1/recap:
+    get:
+      summary: Yearly recap of new items, consumption and spend, compared with the year before
+      description: |
+        Covers all items, including archived and deleted ones. Spend is the priced purchases of the
+        year plus the Homebox purchase price of items added that year without a recorded purchase
+        (taken to be in the default currency). Currencies are never added together.
+        Trends compare matching parts of both years, given in `compared`; it is missing when the
+        previous year has no history. An item counts in each of its categories.
+      parameters:
+        - { $ref: '#/components/parameters/RecapYear' }
+        - { $ref: '#/components/parameters/RecapTimezone' }
+        - { $ref: '#/components/parameters/RecapLimit' }
+      responses:
+        '200':
+          description: Recap
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Recap' }
+        '400': { $ref: '#/components/responses/Error' }
+
+  /api/v1/recap.pdf:
+    get:
+      summary: The yearly recap as a PDF, one slide per topic
+      description: Topics without data are left out. Lists show at most 8 entries.
+      parameters:
+        - { $ref: '#/components/parameters/RecapYear' }
+        - { $ref: '#/components/parameters/RecapTimezone' }
+        - { $ref: '#/components/parameters/RecapLimit' }
+      responses:
+        '200':
+          description: PDF
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/Error' }
+
   /api/v1/sync:
     post:
       summary: Sync Homebox items into the search index now
@@ -298,6 +335,9 @@ paths:
 
 components:
   parameters:
+    RecapYear: { name: year, in: query, schema: { type: integer }, description: Defaults to the current year in December and to the previous one otherwise }
+    RecapTimezone: { name: timezone, in: query, schema: { type: string, default: UTC }, description: IANA zone the year starts and ends in }
+    RecapLimit: { name: limit, in: query, schema: { type: integer, default: 5, maximum: 50 }, description: Length of the top lists }
     ItemID:
       name: id
       in: path
@@ -432,3 +472,137 @@ components:
                   properties:
                     t: { type: string, format: date-time }
                     v: { type: number }
+    Subject:
+      type: object
+      description: An item or a category; `uncategorized` is the ID for items without a tag
+      properties:
+        id: { type: string }
+        name: { type: string }
+        deleted: { type: boolean, description: The item is no longer in Homebox }
+    Trend:
+      type: object
+      description: Change from last year over the compared periods
+      properties:
+        current: { type: number }
+        previous: { type: number }
+        change: { type: number }
+        change_percent: { type: number, description: Missing when there was nothing last year }
+        rank: { type: integer, description: Only in top lists }
+        previous_rank: { type: integer, description: Only in top lists }
+        movement: { type: string, enum: [up, down, same, new], description: Only in top lists; `new` was not in last year's top list }
+    Movers:
+      type: object
+      description: The biggest rise and the biggest fall
+      properties:
+        up: { $ref: '#/components/schemas/Mover' }
+        down: { $ref: '#/components/schemas/Mover' }
+    Mover:
+      allOf:
+        - $ref: '#/components/schemas/Subject'
+        - type: object
+          properties:
+            trend: { $ref: '#/components/schemas/Trend' }
+    Amount:
+      type: object
+      properties:
+        total: { type: number }
+        logged: { type: number, description: From recorded purchases }
+        homebox: { type: number, description: From Homebox purchase prices }
+    Used:
+      allOf:
+        - $ref: '#/components/schemas/Subject'
+        - type: object
+          properties:
+            quantity: { type: number, description: Includes stock found missing in stock-takes }
+            times: { type: integer, description: Number of consume events }
+            trend: { $ref: '#/components/schemas/Trend' }
+    SpendEntry:
+      allOf:
+        - $ref: '#/components/schemas/Subject'
+        - $ref: '#/components/schemas/Amount'
+        - type: object
+          properties:
+            share_percent: { type: number }
+            trend: { $ref: '#/components/schemas/Trend' }
+    Recap:
+      type: object
+      properties:
+        year: { type: integer }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time, description: End of the year, or now if it isn't over }
+        timezone: { type: string }
+        complete: { type: boolean }
+        tracked_from: { type: string, format: date-time, description: First recorded event; consumption and purchases before it are unknown }
+        compared:
+          type: object
+          description: The matching parts of both years that trends are based on
+          properties:
+            from: { type: string, format: date-time }
+            to: { type: string, format: date-time }
+            previous_from: { type: string, format: date-time }
+            previous_to: { type: string, format: date-time }
+        new_items:
+          type: object
+          properties:
+            count: { type: integer }
+            trend: { $ref: '#/components/schemas/Trend' }
+            categories:
+              type: array
+              items:
+                allOf:
+                  - $ref: '#/components/schemas/Subject'
+                  - type: object
+                    properties:
+                      count: { type: integer }
+        consumption:
+          type: object
+          properties:
+            items: { type: integer, description: Number of different items used }
+            times: { type: integer }
+            top: { type: array, items: { $ref: '#/components/schemas/Used' } }
+            by_category:
+              type: array
+              description: The most used item of every category
+              items:
+                allOf:
+                  - $ref: '#/components/schemas/Subject'
+                  - type: object
+                    properties:
+                      top_item: { $ref: '#/components/schemas/Used' }
+            movers: { $ref: '#/components/schemas/Movers' }
+        purchases:
+          type: object
+          properties:
+            count: { type: integer }
+            unpriced: { type: integer, description: Recorded without a price, so missing from the spend }
+        spend:
+          type: array
+          description: One entry per currency, the default one first
+          items:
+            allOf:
+              - $ref: '#/components/schemas/Amount'
+              - type: object
+                properties:
+                  currency: { type: string }
+                  trend: { $ref: '#/components/schemas/Trend' }
+                  top_items: { type: array, items: { $ref: '#/components/schemas/SpendEntry' } }
+                  top_categories: { type: array, items: { $ref: '#/components/schemas/SpendEntry' } }
+                  by_category:
+                    type: array
+                    description: The most expensive item of every category
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/Subject'
+                        - type: object
+                          properties:
+                            top_item: { $ref: '#/components/schemas/SpendEntry' }
+                  category_movers: { $ref: '#/components/schemas/Movers' }
+                  months:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        month: { type: string, example: 2026-11 }
+                        total: { type: number }
+                        previous: { type: number, description: Same month last year; missing if it wasn't fully tracked }
+                  busiest_month: { type: string, example: 2026-11 }

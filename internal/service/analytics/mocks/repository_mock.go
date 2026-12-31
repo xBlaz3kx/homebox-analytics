@@ -18,10 +18,19 @@ func NewMockRepository(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockRepository {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockRepository{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -80,7 +89,7 @@ type MockRepository_Aggregate_Call struct {
 //   - tz string
 //   - from time.Time
 //   - to time.Time
-func (_e *MockRepository_Expecter) Aggregate(ctx interface{}, itemIDs interface{}, metric interface{}, interval interface{}, tz interface{}, from interface{}, to interface{}) *MockRepository_Aggregate_Call {
+func (_e *MockRepository_Expecter) Aggregate(ctx any, itemIDs any, metric any, interval any, tz any, from any, to any) *MockRepository_Aggregate_Call {
 	return &MockRepository_Aggregate_Call{Call: _e.mock.On("Aggregate", ctx, itemIDs, metric, interval, tz, from, to)}
 }
 
@@ -137,6 +146,142 @@ func (_c *MockRepository_Aggregate_Call) RunAndReturn(run func(ctx context.Conte
 	return _c
 }
 
+// Events provides a mock function for the type MockRepository
+func (_mock *MockRepository) Events(ctx context.Context, from time.Time, to time.Time) ([]analytics.StockEvent, error) {
+	ret := _mock.Called(ctx, from, to)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Events")
+	}
+
+	var r0 []analytics.StockEvent
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time, time.Time) ([]analytics.StockEvent, error)); ok {
+		return returnFunc(ctx, from, to)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time, time.Time) []analytics.StockEvent); ok {
+		r0 = returnFunc(ctx, from, to)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]analytics.StockEvent)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, time.Time, time.Time) error); ok {
+		r1 = returnFunc(ctx, from, to)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockRepository_Events_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Events'
+type MockRepository_Events_Call struct {
+	*mock.Call
+}
+
+// Events is a helper method to define mock.On call
+//   - ctx context.Context
+//   - from time.Time
+//   - to time.Time
+func (_e *MockRepository_Expecter) Events(ctx any, from any, to any) *MockRepository_Events_Call {
+	return &MockRepository_Events_Call{Call: _e.mock.On("Events", ctx, from, to)}
+}
+
+func (_c *MockRepository_Events_Call) Run(run func(ctx context.Context, from time.Time, to time.Time)) *MockRepository_Events_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 time.Time
+		if args[1] != nil {
+			arg1 = args[1].(time.Time)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockRepository_Events_Call) Return(stockEvents []analytics.StockEvent, err error) *MockRepository_Events_Call {
+	_c.Call.Return(stockEvents, err)
+	return _c
+}
+
+func (_c *MockRepository_Events_Call) RunAndReturn(run func(ctx context.Context, from time.Time, to time.Time) ([]analytics.StockEvent, error)) *MockRepository_Events_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// FirstEventAt provides a mock function for the type MockRepository
+func (_mock *MockRepository) FirstEventAt(ctx context.Context) (*time.Time, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FirstEventAt")
+	}
+
+	var r0 *time.Time
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) (*time.Time, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) *time.Time); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*time.Time)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockRepository_FirstEventAt_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FirstEventAt'
+type MockRepository_FirstEventAt_Call struct {
+	*mock.Call
+}
+
+// FirstEventAt is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockRepository_Expecter) FirstEventAt(ctx any) *MockRepository_FirstEventAt_Call {
+	return &MockRepository_FirstEventAt_Call{Call: _e.mock.On("FirstEventAt", ctx)}
+}
+
+func (_c *MockRepository_FirstEventAt_Call) Run(run func(ctx context.Context)) *MockRepository_FirstEventAt_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockRepository_FirstEventAt_Call) Return(time1 *time.Time, err error) *MockRepository_FirstEventAt_Call {
+	_c.Call.Return(time1, err)
+	return _c
+}
+
+func (_c *MockRepository_FirstEventAt_Call) RunAndReturn(run func(ctx context.Context) (*time.Time, error)) *MockRepository_FirstEventAt_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // QuantityBefore provides a mock function for the type MockRepository
 func (_mock *MockRepository) QuantityBefore(ctx context.Context, itemIDs []string, t time.Time) (map[string]float64, error) {
 	ret := _mock.Called(ctx, itemIDs, t)
@@ -174,7 +319,7 @@ type MockRepository_QuantityBefore_Call struct {
 //   - ctx context.Context
 //   - itemIDs []string
 //   - t time.Time
-func (_e *MockRepository_Expecter) QuantityBefore(ctx interface{}, itemIDs interface{}, t interface{}) *MockRepository_QuantityBefore_Call {
+func (_e *MockRepository_Expecter) QuantityBefore(ctx any, itemIDs any, t any) *MockRepository_QuantityBefore_Call {
 	return &MockRepository_QuantityBefore_Call{Call: _e.mock.On("QuantityBefore", ctx, itemIDs, t)}
 }
 

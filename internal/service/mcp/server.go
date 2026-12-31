@@ -41,6 +41,7 @@ type Ledger interface {
 
 type Analytics interface {
 	Series(ctx context.Context, q analytics.Query) (*analytics.Chart, error)
+	Recap(ctx context.Context, q analytics.RecapQuery) (*analytics.Recap, error)
 }
 
 // Homebox is the read-only part of the Homebox client used for browsing.

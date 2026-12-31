@@ -55,6 +55,30 @@ func TestClientLoginAndPaging(t *testing.T) {
 	assert.Equal(t, int32(1), logins.Load(), "token should be cached across pages")
 }
 
+func TestClientListWithArchived(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		items := `{"id":"old","archived":true,"purchasePrice":4.5,"createdAt":"2026-03-01T10:00:00Z"}`
+		if r.URL.Query().Get("includeArchived") != "true" {
+			items = ""
+		}
+		_, _ = fmt.Fprintf(w, `{"items":[%s],"total":1}`, items)
+	}))
+	defer srv.Close()
+
+	c, err := New(Config{URL: srv.URL, APIKey: "key"})
+	require.NoError(t, err)
+
+	all, err := c.ListAllEntitiesWithArchived(context.Background())
+	require.NoError(t, err)
+	require.Len(t, all, 1)
+	assert.Equal(t, 4.5, all[0].PurchasePrice)
+	assert.Equal(t, time.March, all[0].CreatedAt.Month())
+
+	all, err = c.ListAllEntities(context.Background(), nil)
+	require.NoError(t, err)
+	assert.Empty(t, all, "archived entities stay out of the regular list")
+}
+
 func TestClientSetQuantityWithAPIKey(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("PATCH /api/v1/entities/{id}", func(w http.ResponseWriter, r *http.Request) {

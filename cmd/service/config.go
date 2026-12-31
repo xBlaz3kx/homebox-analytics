@@ -18,6 +18,7 @@ type Config struct {
 	Embeddings    Embeddings    `mapstructure:"embeddings"`
 	Sync          Sync          `mapstructure:"sync"`
 	Matching      Matching      `mapstructure:"matching"`
+	Pricing       Pricing       `mapstructure:"pricing"`
 	Observability Observability `mapstructure:"observability"`
 }
 
@@ -83,6 +84,12 @@ type Matching struct {
 	MinMargin float64 `mapstructure:"min_margin"`
 }
 
+type Pricing struct {
+	// DefaultCurrency applies to purchases recorded without a currency and to Homebox purchase
+	// prices.
+	DefaultCurrency string `mapstructure:"default_currency"`
+}
+
 type Observability struct {
 	Enabled     bool    `mapstructure:"enabled"`
 	ServiceName string  `mapstructure:"service_name"`
@@ -121,6 +128,9 @@ func (c *Config) Validate() error {
 	if c.Sync.Interval <= 0 {
 		errs = append(errs, errors.New("sync.interval must be positive"))
 	}
+	if len(strings.TrimSpace(c.Pricing.DefaultCurrency)) != 3 {
+		errs = append(errs, errors.New("pricing.default_currency must be a 3-letter currency code"))
+	}
 	return errors.Join(errs...)
 }
 
@@ -150,6 +160,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("sync.interval", 10*time.Minute)
 	v.SetDefault("matching.min_similarity", 0.75)
 	v.SetDefault("matching.min_margin", 0.03)
+	v.SetDefault("pricing.default_currency", "EUR")
 	v.SetDefault("observability.enabled", false)
 	v.SetDefault("observability.service_name", "homebox-analytics")
 	v.SetDefault("observability.environment", "dev")

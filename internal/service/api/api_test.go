@@ -48,7 +48,13 @@ func (f *fakeLedger) RecordEvent(_ context.Context, in ledger.EventInput) (*ledg
 }
 
 type fakeAnalytics struct {
-	got analytics.Query
+	got   analytics.Query
+	recap analytics.RecapQuery
+}
+
+func (f *fakeAnalytics) Recap(_ context.Context, q analytics.RecapQuery) (*analytics.Recap, error) {
+	f.recap = q
+	return &analytics.Recap{Year: q.Year}, nil
 }
 
 func (f *fakeAnalytics) Series(_ context.Context, q analytics.Query) (*analytics.Chart, error) {
@@ -126,6 +132,25 @@ func TestChartQueryParsing(t *testing.T) {
 	assert.Contains(t, body.Error, "items or categories")
 }
 
+func TestRecapQueryParsing(t *testing.T) {
+	a := &fakeAnalytics{}
+	h := NewHandler(&fakeCatalog{}, &fakeLedger{}, a, nil, zap.NewNop())
+
+	rec := do(t, h, http.MethodGet, "/api/v1/recap?year=2026&timezone=Europe/Ljubljana&limit=3", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, analytics.RecapQuery{Year: 2026, Timezone: "Europe/Ljubljana", Limit: 3}, a.recap)
+
+	rec = do(t, h, http.MethodGet, "/api/v1/recap.pdf?year=2026", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "application/pdf", rec.Header().Get("Content-Type"))
+	assert.Contains(t, rec.Header().Get("Content-Disposition"), "recap-2026.pdf")
+	assert.True(t, strings.HasPrefix(rec.Body.String(), "%PDF-"))
+
+	for _, target := range []string{"recap?year=last", "recap?limit=-1", "recap.pdf?year=last"} {
+		assert.Equal(t, http.StatusBadRequest, do(t, h, http.MethodGet, "/api/v1/"+target, "").Code, target)
+	}
+}
+
 func TestRoutes(t *testing.T) {
 	h := NewHandler(&fakeCatalog{}, &fakeLedger{}, &fakeAnalytics{}, nil, zap.NewNop()).(*gin.Engine)
 
@@ -148,6 +173,8 @@ func TestRoutes(t *testing.T) {
 		"GET /api/v1/reconciliations",
 		"GET /api/v1/charts",
 		"POST /api/v1/charts",
+		"GET /api/v1/recap",
+		"GET /api/v1/recap.pdf",
 		"POST /api/v1/sync",
 	}, got)
 }

@@ -17,10 +17,19 @@ func NewMockHomebox(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockHomebox {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockHomebox{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -74,7 +83,7 @@ type MockHomebox_ListAllEntities_Call struct {
 // ListAllEntities is a helper method to define mock.On call
 //   - ctx context.Context
 //   - tagIDs []string
-func (_e *MockHomebox_Expecter) ListAllEntities(ctx interface{}, tagIDs interface{}) *MockHomebox_ListAllEntities_Call {
+func (_e *MockHomebox_Expecter) ListAllEntities(ctx any, tagIDs any) *MockHomebox_ListAllEntities_Call {
 	return &MockHomebox_ListAllEntities_Call{Call: _e.mock.On("ListAllEntities", ctx, tagIDs)}
 }
 
@@ -102,6 +111,68 @@ func (_c *MockHomebox_ListAllEntities_Call) Return(entitySummarys []homebox.Enti
 }
 
 func (_c *MockHomebox_ListAllEntities_Call) RunAndReturn(run func(ctx context.Context, tagIDs []string) ([]homebox.EntitySummary, error)) *MockHomebox_ListAllEntities_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListAllEntitiesWithArchived provides a mock function for the type MockHomebox
+func (_mock *MockHomebox) ListAllEntitiesWithArchived(ctx context.Context) ([]homebox.EntitySummary, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListAllEntitiesWithArchived")
+	}
+
+	var r0 []homebox.EntitySummary
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]homebox.EntitySummary, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []homebox.EntitySummary); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]homebox.EntitySummary)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockHomebox_ListAllEntitiesWithArchived_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListAllEntitiesWithArchived'
+type MockHomebox_ListAllEntitiesWithArchived_Call struct {
+	*mock.Call
+}
+
+// ListAllEntitiesWithArchived is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockHomebox_Expecter) ListAllEntitiesWithArchived(ctx any) *MockHomebox_ListAllEntitiesWithArchived_Call {
+	return &MockHomebox_ListAllEntitiesWithArchived_Call{Call: _e.mock.On("ListAllEntitiesWithArchived", ctx)}
+}
+
+func (_c *MockHomebox_ListAllEntitiesWithArchived_Call) Run(run func(ctx context.Context)) *MockHomebox_ListAllEntitiesWithArchived_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockHomebox_ListAllEntitiesWithArchived_Call) Return(entitySummarys []homebox.EntitySummary, err error) *MockHomebox_ListAllEntitiesWithArchived_Call {
+	_c.Call.Return(entitySummarys, err)
+	return _c
+}
+
+func (_c *MockHomebox_ListAllEntitiesWithArchived_Call) RunAndReturn(run func(ctx context.Context) ([]homebox.EntitySummary, error)) *MockHomebox_ListAllEntitiesWithArchived_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -141,7 +212,7 @@ type MockHomebox_ListTags_Call struct {
 
 // ListTags is a helper method to define mock.On call
 //   - ctx context.Context
-func (_e *MockHomebox_Expecter) ListTags(ctx interface{}) *MockHomebox_ListTags_Call {
+func (_e *MockHomebox_Expecter) ListTags(ctx any) *MockHomebox_ListTags_Call {
 	return &MockHomebox_ListTags_Call{Call: _e.mock.On("ListTags", ctx)}
 }
 

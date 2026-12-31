@@ -88,6 +88,8 @@ type ListOptions struct {
 	TagIDs   []string
 	Page     int
 	PageSize int
+	// IncludeArchived also lists archived entities, which Homebox leaves out by default.
+	IncludeArchived bool
 }
 
 func (c *Client) ListEntities(ctx context.Context, opts ListOptions) (*EntityPage, error) {
@@ -105,6 +107,10 @@ func (c *Client) ListEntities(ctx context.Context, opts ListOptions) (*EntityPag
 		q.Set("pageSize", strconv.Itoa(opts.PageSize))
 	}
 
+	if opts.IncludeArchived {
+		q.Set("includeArchived", "true")
+	}
+
 	var page EntityPage
 	if err := c.do(ctx, http.MethodGet, "/api/v1/entities", q, nil, &page, true); err != nil {
 		return nil, err
@@ -114,11 +120,22 @@ func (c *Client) ListEntities(ctx context.Context, opts ListOptions) (*EntityPag
 
 // ListAllEntities pages through all (non-location) entities, optionally restricted to tags (OR).
 func (c *Client) ListAllEntities(ctx context.Context, tagIDs []string) ([]EntitySummary, error) {
+	return c.listAll(ctx, ListOptions{TagIDs: tagIDs})
+}
+
+// ListAllEntitiesWithArchived is ListAllEntities including archived ones.
+func (c *Client) ListAllEntitiesWithArchived(ctx context.Context) ([]EntitySummary, error) {
+	return c.listAll(ctx, ListOptions{IncludeArchived: true})
+}
+
+func (c *Client) listAll(ctx context.Context, opts ListOptions) ([]EntitySummary, error) {
 	const pageSize = 100
+	opts.PageSize = pageSize
 
 	var all []EntitySummary
 	for page := 1; ; page++ {
-		res, err := c.ListEntities(ctx, ListOptions{TagIDs: tagIDs, Page: page, PageSize: pageSize})
+		opts.Page = page
+		res, err := c.ListEntities(ctx, opts)
 		if err != nil {
 			return nil, err
 		}

@@ -25,14 +25,17 @@ type EntityRef struct {
 }
 
 type EntitySummary struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Description string    `json:"description"`
-	AssetID     string    `json:"assetId"`
-	Quantity    float64   `json:"quantity"`
-	Archived    bool      `json:"archived"`
-	Tags        []Tag     `json:"tags"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Description string  `json:"description"`
+	AssetID     string  `json:"assetId"`
+	Quantity    float64 `json:"quantity"`
+	Archived    bool    `json:"archived"`
+	Tags        []Tag   `json:"tags"`
+	// PurchasePrice is per unit, in the currency of the Homebox group.
+	PurchasePrice float64   `json:"purchasePrice"`
+	CreatedAt     time.Time `json:"createdAt"`
+	UpdatedAt     time.Time `json:"updatedAt"`
 }
 
 type Field struct {

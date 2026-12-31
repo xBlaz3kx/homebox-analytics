@@ -31,6 +31,7 @@ Any other client that supports Streamable HTTP takes the same URL, for example n
 | `get_chart` | Usage, purchases, spend or stock level over time |
 | `sync_catalog` | Re-index Homebox items for lookup now |
 
+| `get_recap` | Yearly recap: new items, top consumables, biggest spend and trends |
 Read-only tools carry the `readOnlyHint` annotation; `reconcile` and `delete_code` are marked destructive, so clients that ask for confirmation will do so there.
 
 Quantities only change through the ledger (`record_event`, `scan`, `reconcile`), so every change made by an assistant ends up in the history. Creating, editing or deleting Homebox items, locations and tags is left to the [Homebox server](#homebox-server).
