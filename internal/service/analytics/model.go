@@ -104,8 +104,7 @@ type Chart struct {
 	From     time.Time `json:"from"`
 	To       time.Time `json:"to"`
 	Timezone string    `json:"timezone"`
-	// Currency and Skipped are only set for the price metrics.
+	// Currency is only set for the price metrics.
 	Currency string   `json:"currency,omitempty"`
-	Skipped  *Skipped `json:"skipped,omitempty"`
 	Series   []Series `json:"series"`
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/xBlaz3kx/homebox-analytics/internal/pkg/observability"
 )
@@ -54,6 +55,18 @@ type Skipped struct {
 	// OtherUnit purchases can't be compared with the rest of the item's purchases, e.g. no weight
 	// was recorded for an item otherwise bought by weight.
 	OtherUnit int `json:"other_unit"`
+}
+
+// trace records why purchases are missing from a result.
+func (s *Skipped) trace(span trace.Span) {
+	if s == nil {
+		return
+	}
+	span.SetAttributes(
+		attribute.Int("purchases.skipped.no_price", s.NoPrice),
+		attribute.Int("purchases.skipped.other_currency", s.OtherCurrency),
+		attribute.Int("purchases.skipped.other_unit", s.OtherUnit),
+	)
 }
 
 // itemPrices are the comparable purchases of one item, oldest first.
@@ -344,6 +357,7 @@ func (s *Service) PriceChanges(ctx context.Context, q ChangesQuery) (_ *PriceCha
 	out := &PriceChanges{From: q.From, To: q.To, Currency: s.currency(q.Currency), Items: []PriceChange{}}
 	prices, skipped := comparable(purchases, out.Currency, q.From)
 	out.Skipped = skipped
+	skipped.trace(span)
 	for _, it := range items {
 		c, ok := prices[it.id].change(q.From)
 		if !ok || (q.Direction == DirectionUp && c.ChangePercent <= 0) || (q.Direction == DirectionDown && c.ChangePercent >= 0) {

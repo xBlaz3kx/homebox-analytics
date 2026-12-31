@@ -40,6 +40,6 @@ Three ways to read prices back:
 - `/api/v1/charts?metric=price_index&categories=...` is the price level of a category, starting at 100. A value of 108 means prices rose 8%.
 - `/api/v1/prices/changes?direction=up` lists what got more expensive.
 
-Prices are per kg or litre once an item has a purchase with a measure, and per unit otherwise. Purchases that can't be compared (no price, another currency, or no weight) are left out and counted in `skipped`. Add the missing details with `PATCH /api/v1/events/{id}`.
+Prices are per kg or litre once an item has a purchase with a measure, and per unit otherwise. Purchases that can't be compared (no price, another currency, or no weight) are left out; `/api/v1/prices/changes` counts them in `skipped`. Add the missing details with `PATCH /api/v1/events/{id}`.
 
 See [architecture.md](architecture.md) for how lookups are matched and how quantities flow back to Homebox.

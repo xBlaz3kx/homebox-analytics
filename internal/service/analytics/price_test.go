@@ -51,7 +51,6 @@ func TestPriceIsWeightedAndRepeated(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "EUR", chart.Currency)
-	assert.Nil(t, chart.Skipped)
 	require.Len(t, chart.Series, 1)
 	s := chart.Series[0]
 	assert.Equal(t, UnitItem, s.Unit)
@@ -74,14 +73,16 @@ func TestPricePerKg(t *testing.T) {
 	noWeight := buy("meat", day(3, 1), 1, 6)
 	q := monthly(MetricPrice)
 	q.Items = []string{"meat"}
-	chart, err := priceService(weigh("meat", day(1, 5), 1, 0.5, 8), weigh("meat", day(2, 5), 1, 1, 8), noWeight, weigh("meat", day(4, 5), 2, 1.5, 10)).
-		Series(context.Background(), q)
+	svc := priceService(weigh("meat", day(1, 5), 1, 0.5, 8), weigh("meat", day(2, 5), 1, 1, 8), noWeight, weigh("meat", day(4, 5), 2, 1.5, 10))
+	chart, err := svc.Series(context.Background(), q)
 	require.NoError(t, err)
 
 	s := chart.Series[0]
 	assert.Equal(t, "kg", s.Unit)
 	assert.InDeltaSlice(t, []float64{8, 8, 8, 10}, pointValues(s), 1e-9)
-	assert.Equal(t, &Skipped{OtherUnit: 1}, chart.Skipped, "a purchase without weight can't be compared")
+	changes, err := svc.PriceChanges(context.Background(), ChangesQuery{From: day(1, 1)})
+	require.NoError(t, err)
+	assert.Equal(t, &Skipped{OtherUnit: 1}, changes.Skipped, "a purchase without weight can't be compared")
 }
 
 func TestPriceSkipsOtherCurrenciesAndUnpriced(t *testing.T) {
@@ -99,7 +100,9 @@ func TestPriceSkipsOtherCurrenciesAndUnpriced(t *testing.T) {
 	chart, err := svc.Series(context.Background(), q)
 	require.NoError(t, err)
 	assert.Equal(t, 11.0, chart.Series[0].Points[0].V, "no currency means the default one")
-	assert.Equal(t, &Skipped{NoPrice: 2, OtherCurrency: 1}, chart.Skipped, "purchases before the range don't count")
+	changes, err := svc.PriceChanges(context.Background(), ChangesQuery{From: day(1, 1)})
+	require.NoError(t, err)
+	assert.Equal(t, &Skipped{NoPrice: 2, OtherCurrency: 1}, changes.Skipped, "purchases before the range don't count")
 
 	q.Currency = "usd"
 	chart, err = svc.Series(context.Background(), q)
@@ -167,6 +170,7 @@ func TestPriceChanges(t *testing.T) {
 
 	res, err := svc.PriceChanges(context.Background(), ChangesQuery{From: day(1, 1)})
 	require.NoError(t, err)
+	assert.Nil(t, res.Skipped)
 	require.Len(t, res.Items, 3, "an item bought once has nothing to compare")
 
 	assert.Equal(t, "Tape", res.Items[0].Name, "untagged items are included; biggest change first")
