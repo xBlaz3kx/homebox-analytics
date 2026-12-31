@@ -22,20 +22,15 @@ const (
 
 type rgb struct{ r, g, b int }
 
-var white = rgb{255, 255, 255}
-
-// theme colours a page: text is white, accent marks figures and bars, muted is for secondary text.
-type theme struct{ background, accent, muted rgb }
-
+// The slides are black on white. Green and red are only for changes against the previous year.
 var (
-	themeCover    = theme{rgb{30, 27, 75}, rgb{250, 204, 21}, rgb{199, 196, 240}}
-	themeItems    = theme{rgb{6, 78, 59}, rgb{110, 231, 183}, rgb{187, 222, 209}}
-	themeUsed     = theme{rgb{124, 45, 18}, rgb{253, 186, 116}, rgb{243, 208, 188}}
-	themeSpend    = theme{rgb{88, 28, 135}, rgb{240, 171, 252}, rgb{221, 199, 240}}
-	themeCategory = theme{rgb{12, 74, 110}, rgb{125, 211, 252}, rgb{190, 217, 234}}
-	themeMonths   = theme{rgb{30, 41, 59}, rgb{94, 234, 212}, rgb{190, 200, 214}}
-	themeTrends   = theme{rgb{131, 24, 67}, rgb{249, 168, 212}, rgb{240, 196, 216}}
+	white = rgb{255, 255, 255}
+	black = rgb{0, 0, 0}
+	green = rgb{21, 128, 61}
+	red   = rgb{200, 30, 30}
 )
+
+const hairline = 0.25
 
 // canvas draws text and shapes on slides. fpdf keeps the first error and ignores later calls, so
 // errors are only checked on output.
@@ -43,7 +38,6 @@ type canvas struct {
 	pdf    *fpdf.Fpdf
 	glyphs *sfnt.Font
 	buf    sfnt.Buffer
-	theme  theme
 }
 
 func newCanvas() (*canvas, error) {
@@ -60,20 +54,25 @@ func newCanvas() (*canvas, error) {
 	return &canvas{pdf: pdf, glyphs: glyphs}, nil
 }
 
-func (c *canvas) page(t theme) {
-	c.theme = t
+func (c *canvas) page() {
 	c.pdf.AddPage()
-	c.rect(0, 0, pageWidth, pageHeight, 0, t.background)
+	c.bar(0, 0, pageWidth, pageHeight, white)
 }
 
-func (c *canvas) rect(x, y, w, h, radius float64, fill rgb) {
+func (c *canvas) bar(x, y, w, h float64, fill rgb) {
 	c.pdf.SetFillColor(fill.r, fill.g, fill.b)
-	if radius = min(radius, w/2, h/2); radius > 0 {
-		c.pdf.RoundedRect(x, y, w, h, radius, "1234", "F")
-		return
-	}
 	c.pdf.Rect(x, y, w, h, "F")
 }
+
+// outline draws an empty bar, with its line inside the given size.
+func (c *canvas) outline(x, y, w, h float64) {
+	line := min(hairline, w/2, h/2)
+	c.pdf.SetDrawColor(black.r, black.g, black.b)
+	c.pdf.SetLineWidth(line)
+	c.pdf.Rect(x+line/2, y+line/2, w-line, h-line, "D")
+}
+
+func (c *canvas) rule(x, y, w float64) { c.bar(x, y, w, hairline, black) }
 
 // printable drops characters the font can't show, such as emoji.
 func (c *canvas) printable(s string) string {
@@ -120,7 +119,7 @@ func (c *canvas) headline(x, y, w float64, s string, largest float64) {
 		}
 	}
 	// Anchored at the bottom, so the text below stays at the same distance.
-	c.text(x, y+lineHeight(largest)-lineHeight(size), w, s, style{bold, size, c.theme.accent, "L"})
+	c.text(x, y+lineHeight(largest)-lineHeight(size), w, s, style{bold, size, black, "L"})
 }
 
 // paragraph wraps s in a box of width w and returns the y below it.

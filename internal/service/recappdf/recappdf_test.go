@@ -137,3 +137,12 @@ func TestWording(t *testing.T) {
 	assert.Equal(t, "+12%", percent(&up))
 	assert.Equal(t, "1 January – 31 December 2026", dates(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)))
 }
+
+func TestChangeColor(t *testing.T) {
+	assert.Equal(t, green, changeColor(*trend(12, 10, "", 0)))
+	assert.Equal(t, red, changeColor(*trend(8, 10, "", 0)))
+	assert.Equal(t, green, changeColor(*trend(5, 0, "", 0)), "new")
+	assert.Equal(t, black, changeColor(*trend(10, 10, "", 0)))
+	assert.Equal(t, black, changeColor(*trend(999, 1000, "", 0)), "shown as 0%")
+	assert.Equal(t, black, changeColor(*trend(1001, 1000, "", 0)), "shown as 0%")
+}
