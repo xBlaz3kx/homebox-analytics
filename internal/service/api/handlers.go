@@ -157,6 +157,21 @@ func (h *Handler) listEvents(c *gin.Context) {
 	c.JSON(http.StatusOK, events)
 }
 
+func (h *Handler) correctPurchase(c *gin.Context) {
+	var in ledger.PurchaseCorrection
+	if err := decode(c, &in); err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	ev, err := h.ledger.CorrectPurchase(c.Request.Context(), c.Param("id"), in)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, ev)
+}
+
 type scanRequest struct {
 	Code   string `json:"code"`
 	Vendor string `json:"vendor"`
@@ -257,6 +272,7 @@ func (h *Handler) chartQuery(c *gin.Context) {
 		From:       from,
 		To:         to,
 		Timezone:   c.Query("timezone"),
+		Currency:   c.Query("currency"),
 	})
 }
 
@@ -276,6 +292,39 @@ func (h *Handler) chart(c *gin.Context, q analytics.Query) {
 		return
 	}
 	c.JSON(http.StatusOK, chart)
+}
+
+func (h *Handler) priceChanges(c *gin.Context) {
+	from, err := queryTime(c, "from")
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	to, err := queryTime(c, "to")
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	limit, err := queryInt(c, "limit")
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	changes, err := h.analytics.PriceChanges(c.Request.Context(), analytics.ChangesQuery{
+		Items:      queryList(c, "items"),
+		Categories: queryList(c, "categories"),
+		Direction:  analytics.Direction(c.Query("direction")),
+		Currency:   c.Query("currency"),
+		From:       from,
+		To:         to,
+		Limit:      limit,
+	})
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, changes)
 }
 
 func (h *Handler) sync(c *gin.Context) {

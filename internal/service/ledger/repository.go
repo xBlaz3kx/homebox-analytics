@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"context"
+	"errors"
 	"hash/fnv"
 	"time"
 
@@ -9,9 +10,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Tx is a unit of work holding a per-item lock until commit or rollback.
+// Tx is a unit of work holding a lock on an item or a purchase until commit or rollback.
 type Tx interface {
 	InsertEvent(ctx context.Context, e Event) (*Event, error)
+	// UpdatePurchase saves the price, measure, currency and vendor of a purchase.
+	UpdatePurchase(ctx context.Context, e Event) (*Event, error)
 	InsertReconciliation(ctx context.Context, r Reconciliation) (*Reconciliation, error)
 	Commit(ctx context.Context) error
 	Rollback(ctx context.Context) error
@@ -21,6 +24,9 @@ type Repository interface {
 	// BeginItem starts a transaction and takes an exclusive lock for itemID, serializing
 	// concurrent quantity changes to the same item.
 	BeginItem(ctx context.Context, itemID string) (Tx, error)
+	// BeginPurchase starts a transaction and locks a purchase event for correcting it. It returns
+	// ErrNotFound if there is no purchase with that ID.
+	BeginPurchase(ctx context.Context, id string) (Tx, *Event, error)
 	ListEvents(ctx context.Context, f EventFilter) ([]Event, error)
 	ListReconciliations(ctx context.Context, itemID string, limit int) ([]Reconciliation, error)
 }
@@ -51,24 +57,52 @@ func (r *PostgresRepository) BeginItem(ctx context.Context, itemID string) (Tx, 
 	return &pgTx{tx: tx}, nil
 }
 
+func (r *PostgresRepository) BeginPurchase(ctx context.Context, id string) (Tx, *Event, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	e, err := scanEvent(tx.QueryRow(ctx, `
+		SELECT `+eventColumns+` FROM events
+		WHERE id::text = $1 AND type = 'purchase'
+		FOR UPDATE`, id))
+	if err != nil {
+		_ = tx.Rollback(ctx)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil, ErrNotFound
+		}
+		return nil, nil, err
+	}
+	return &pgTx{tx: tx}, e, nil
+}
+
 type pgTx struct {
 	tx pgx.Tx
 }
 
-const eventColumns = `id::text, item_id, type, delta::float8, quantity_after::float8, unit_price::float8, currency, vendor, code_used, note, occurred_at, created_at`
+const eventColumns = `id::text, item_id, type, delta::float8, quantity_after::float8, unit_price::float8, measure, currency, vendor, code_used, note, occurred_at, created_at`
 
 func scanEvent(row pgx.Row) (*Event, error) {
 	var e Event
-	err := row.Scan(&e.ID, &e.ItemID, &e.Type, &e.Delta, &e.QuantityAfter, &e.UnitPrice, &e.Currency, &e.Vendor, &e.CodeUsed, &e.Note, &e.OccurredAt, &e.CreatedAt)
+	err := row.Scan(&e.ID, &e.ItemID, &e.Type, &e.Delta, &e.QuantityAfter, &e.UnitPrice, &e.Measure, &e.Currency, &e.Vendor, &e.CodeUsed, &e.Note, &e.OccurredAt, &e.CreatedAt)
+	e.deriveMeasurePrice()
 	return &e, err
 }
 
 func (t *pgTx) InsertEvent(ctx context.Context, e Event) (*Event, error) {
 	return scanEvent(t.tx.QueryRow(ctx, `
-		INSERT INTO events (item_id, type, delta, quantity_after, unit_price, currency, vendor, code_used, note, occurred_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		INSERT INTO events (item_id, type, delta, quantity_after, unit_price, measure, currency, vendor, code_used, note, occurred_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		RETURNING `+eventColumns,
-		e.ItemID, e.Type, e.Delta, e.QuantityAfter, e.UnitPrice, e.Currency, e.Vendor, e.CodeUsed, e.Note, e.OccurredAt))
+		e.ItemID, e.Type, e.Delta, e.QuantityAfter, e.UnitPrice, e.storedMeasure(), e.Currency, e.Vendor, e.CodeUsed, e.Note, e.OccurredAt))
+}
+
+func (t *pgTx) UpdatePurchase(ctx context.Context, e Event) (*Event, error) {
+	return scanEvent(t.tx.QueryRow(ctx, `
+		UPDATE events
+		SET unit_price = $2, measure = $3, currency = $4, vendor = $5
+		WHERE id::text = $1
+		RETURNING `+eventColumns, e.ID, e.UnitPrice, e.storedMeasure(), e.Currency, e.Vendor))
 }
 
 const reconciliationColumns = `id::text, item_id, homebox_qty::float8, counted_qty::float8, delta::float8, applied, note, created_at`

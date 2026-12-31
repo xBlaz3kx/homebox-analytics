@@ -62,12 +62,31 @@ type lookupItemInput struct {
 
 // --- Ledger ---
 
+type measureInput struct {
+	Amount float64  `json:"amount,omitempty" jsonschema:"total weight or volume of the purchase (all units together), in unit; only left out to correct the price of a purchase that already has it"`
+	Unit   string   `json:"unit,omitempty" jsonschema:"unit of amount: kg, dag, g, l, dl, cl or ml"`
+	Price  *float64 `json:"price,omitempty" jsonschema:"price per kg or per litre (not per unit), for goods sold by weight or volume"`
+}
+
+// pricingFields are shared by everything that sets the price of a purchase.
+type pricingFields struct {
+	UnitPrice *float64      `json:"unit_price,omitempty" jsonschema:"price of one unit as the item is counted in Homebox, for purchases; use either this or measure.price"`
+	Measure   *measureInput `json:"measure,omitempty" jsonschema:"weight or volume, for purchases"`
+}
+
+func (f pricingFields) measure() *ledger.Measure {
+	if f.Measure == nil {
+		return nil
+	}
+	return &ledger.Measure{Amount: f.Measure.Amount, Unit: f.Measure.Unit, Price: f.Measure.Price}
+}
+
 // eventFields are shared by record_event and scan.
 type eventFields struct {
-	Type          string     `json:"type" jsonschema:"purchase, consume or adjust"`
-	Quantity      float64    `json:"quantity" jsonschema:"amount; positive for purchase and consume, signed for adjust"`
-	UnitPrice     *float64   `json:"unit_price,omitempty" jsonschema:"price per unit, for purchases"`
-	Currency      string     `json:"currency,omitempty" jsonschema:"ISO 4217 currency code of unit_price"`
+	Type     string  `json:"type" jsonschema:"purchase, consume or adjust"`
+	Quantity float64 `json:"quantity" jsonschema:"amount; positive for purchase and consume, signed for adjust"`
+	pricingFields
+	Currency      string     `json:"currency,omitempty" jsonschema:"ISO 4217 currency code of the price"`
 	Vendor        string     `json:"vendor,omitempty" jsonschema:"store where it was bought"`
 	Note          string     `json:"note,omitempty" jsonschema:"free-form note"`
 	OccurredAt    *time.Time `json:"occurred_at,omitempty" jsonschema:"when it happened (RFC 3339), default now"`
@@ -80,6 +99,7 @@ func (f eventFields) input(itemID, code string) ledger.EventInput {
 		Type:          ledger.EventType(f.Type),
 		Quantity:      f.Quantity,
 		UnitPrice:     f.UnitPrice,
+		Measure:       f.measure(),
 		Currency:      f.Currency,
 		Vendor:        f.Vendor,
 		CodeUsed:      code,
@@ -95,6 +115,13 @@ func (f eventFields) input(itemID, code string) ledger.EventInput {
 type recordEventInput struct {
 	ItemID string `json:"item_id" jsonschema:"Homebox item ID"`
 	eventFields
+}
+
+type correctPurchaseInput struct {
+	EventID string `json:"event_id" jsonschema:"ID of the purchase event, from list_events"`
+	pricingFields
+	Currency *string `json:"currency,omitempty" jsonschema:"ISO 4217 currency code of the price"`
+	Vendor   *string `json:"vendor,omitempty" jsonschema:"store where it was bought"`
 }
 
 type scanInput struct {
@@ -176,4 +203,15 @@ type getChartInput struct {
 	From       *time.Time `json:"from,omitempty" jsonschema:"start of the range (RFC 3339), default one year before to"`
 	To         *time.Time `json:"to,omitempty" jsonschema:"end of the range (RFC 3339), default now"`
 	Timezone   string     `json:"timezone,omitempty" jsonschema:"IANA time zone for bucket boundaries, default UTC"`
+	Currency   string     `json:"currency,omitempty" jsonschema:"ISO 4217 currency code for the price metrics, default the configured currency"`
+}
+
+type listPriceChangesInput struct {
+	Items      []string   `json:"items,omitempty" jsonschema:"item IDs to include; without items and categories all items are compared"`
+	Categories []string   `json:"categories,omitempty" jsonschema:"tag IDs to include, or [\"all\"] for every tag"`
+	Direction  string     `json:"direction,omitempty" jsonschema:"only items that got more expensive (up) or cheaper (down), default both"`
+	Currency   string     `json:"currency,omitempty" jsonschema:"ISO 4217 currency code, default the configured currency"`
+	From       *time.Time `json:"from,omitempty" jsonschema:"start of the range (RFC 3339), default one year before to"`
+	To         *time.Time `json:"to,omitempty" jsonschema:"end of the range (RFC 3339), default now"`
+	Limit      int        `json:"limit,omitempty" jsonschema:"maximum number of items, default 20"`
 }

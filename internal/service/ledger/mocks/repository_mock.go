@@ -17,10 +17,19 @@ func NewMockRepository(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockRepository {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockRepository{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -74,7 +83,7 @@ type MockRepository_BeginItem_Call struct {
 // BeginItem is a helper method to define mock.On call
 //   - ctx context.Context
 //   - itemID string
-func (_e *MockRepository_Expecter) BeginItem(ctx interface{}, itemID interface{}) *MockRepository_BeginItem_Call {
+func (_e *MockRepository_Expecter) BeginItem(ctx any, itemID any) *MockRepository_BeginItem_Call {
 	return &MockRepository_BeginItem_Call{Call: _e.mock.On("BeginItem", ctx, itemID)}
 }
 
@@ -102,6 +111,82 @@ func (_c *MockRepository_BeginItem_Call) Return(tx ledger.Tx, err error) *MockRe
 }
 
 func (_c *MockRepository_BeginItem_Call) RunAndReturn(run func(ctx context.Context, itemID string) (ledger.Tx, error)) *MockRepository_BeginItem_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// BeginPurchase provides a mock function for the type MockRepository
+func (_mock *MockRepository) BeginPurchase(ctx context.Context, id string) (ledger.Tx, *ledger.Event, error) {
+	ret := _mock.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for BeginPurchase")
+	}
+
+	var r0 ledger.Tx
+	var r1 *ledger.Event
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (ledger.Tx, *ledger.Event, error)); ok {
+		return returnFunc(ctx, id)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ledger.Tx); ok {
+		r0 = returnFunc(ctx, id)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(ledger.Tx)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) *ledger.Event); ok {
+		r1 = returnFunc(ctx, id)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*ledger.Event)
+		}
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string) error); ok {
+		r2 = returnFunc(ctx, id)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// MockRepository_BeginPurchase_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'BeginPurchase'
+type MockRepository_BeginPurchase_Call struct {
+	*mock.Call
+}
+
+// BeginPurchase is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id string
+func (_e *MockRepository_Expecter) BeginPurchase(ctx any, id any) *MockRepository_BeginPurchase_Call {
+	return &MockRepository_BeginPurchase_Call{Call: _e.mock.On("BeginPurchase", ctx, id)}
+}
+
+func (_c *MockRepository_BeginPurchase_Call) Run(run func(ctx context.Context, id string)) *MockRepository_BeginPurchase_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockRepository_BeginPurchase_Call) Return(tx ledger.Tx, event *ledger.Event, err error) *MockRepository_BeginPurchase_Call {
+	_c.Call.Return(tx, event, err)
+	return _c
+}
+
+func (_c *MockRepository_BeginPurchase_Call) RunAndReturn(run func(ctx context.Context, id string) (ledger.Tx, *ledger.Event, error)) *MockRepository_BeginPurchase_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -142,7 +227,7 @@ type MockRepository_ListEvents_Call struct {
 // ListEvents is a helper method to define mock.On call
 //   - ctx context.Context
 //   - f ledger.EventFilter
-func (_e *MockRepository_Expecter) ListEvents(ctx interface{}, f interface{}) *MockRepository_ListEvents_Call {
+func (_e *MockRepository_Expecter) ListEvents(ctx any, f any) *MockRepository_ListEvents_Call {
 	return &MockRepository_ListEvents_Call{Call: _e.mock.On("ListEvents", ctx, f)}
 }
 
@@ -211,7 +296,7 @@ type MockRepository_ListReconciliations_Call struct {
 //   - ctx context.Context
 //   - itemID string
 //   - limit int
-func (_e *MockRepository_Expecter) ListReconciliations(ctx interface{}, itemID interface{}, limit interface{}) *MockRepository_ListReconciliations_Call {
+func (_e *MockRepository_Expecter) ListReconciliations(ctx any, itemID any, limit any) *MockRepository_ListReconciliations_Call {
 	return &MockRepository_ListReconciliations_Call{Call: _e.mock.On("ListReconciliations", ctx, itemID, limit)}
 }
 

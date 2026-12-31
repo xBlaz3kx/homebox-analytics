@@ -23,12 +23,14 @@ Any other client that supports Streamable HTTP takes the same URL, for example n
 | `list_tags` | List Homebox tags (categories) |
 | `lookup_item` | Resolve a barcode, vendor code or receipt line to candidate items |
 | `record_event` | Record a `purchase` / `consume` / `adjust` and update the Homebox quantity |
+| `correct_purchase` | Fix the price, weight or volume, currency or vendor of a recorded purchase |
 | `scan` | Resolve and record in one step; returns candidates instead if the match isn't confident |
 | `list_events` | Stock event history of an item |
 | `reconcile` | Stock-take: preview differences, or apply counted quantities |
 | `list_reconciliations` | Past stock-takes |
 | `link_code` / `list_codes` / `delete_code` | Manage product code links |
-| `get_chart` | Usage, purchases, spend or stock level over time |
+| `get_chart` | Usage, purchases, spend, stock level or prices over time |
+| `list_price_changes` | Items whose price rose or fell most |
 | `sync_catalog` | Re-index Homebox items for lookup now |
 
 Read-only tools carry the `readOnlyHint` annotation; `reconcile` and `delete_code` are marked destructive, so clients that ask for confirmation will do so there.

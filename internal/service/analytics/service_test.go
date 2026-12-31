@@ -106,6 +106,18 @@ func (f *fakeHomebox) ListTags(context.Context) ([]homebox.Tag, error) { return 
 type fakeRepo struct {
 	gotItems []string
 	values   Values
+	bought   []Purchase
+}
+
+func (f *fakeRepo) Purchases(_ context.Context, ids []string, to time.Time) ([]Purchase, error) {
+	f.gotItems = ids
+	var out []Purchase
+	for _, p := range f.bought {
+		if p.At.Before(to) {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeRepo) Aggregate(_ context.Context, ids []string, _ Metric, _ Interval, _ string, _, _ time.Time) (Values, error) {
@@ -127,7 +139,7 @@ func TestSeriesScope(t *testing.T) {
 		},
 	}
 	repo := &fakeRepo{values: Values{}}
-	svc := NewService(repo, hb)
+	svc := NewService(repo, hb, "EUR")
 	svc.now = func() time.Time { return time.Date(2026, 10, 29, 0, 0, 0, 0, time.UTC) }
 
 	chart, err := svc.Series(context.Background(), Query{Categories: []string{AllCategories}, Interval: IntervalQuarter})

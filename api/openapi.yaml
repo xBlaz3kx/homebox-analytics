@@ -124,6 +124,28 @@ paths:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Event' } }
 
+  /api/v1/events/{id}:
+    patch:
+      summary: Correct the price, measure, currency or vendor of a recorded purchase
+      description: |
+        Only the given fields change. Quantities are left alone, so Homebox is not touched. Adding
+        only a measure keeps `unit_price` and the total paid.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid }, description: Event ID }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PurchaseCorrection' }
+      responses:
+        '200':
+          description: Corrected event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
   /api/v1/scan:
     post:
       summary: Resolve a code/text and record an event in one call
@@ -248,6 +270,7 @@ paths:
         - { $ref: '#/components/parameters/From' }
         - { $ref: '#/components/parameters/To' }
         - { name: timezone, in: query, schema: { type: string, default: UTC }, description: IANA zone for bucket boundaries }
+        - { $ref: '#/components/parameters/Currency' }
       responses:
         '200':
           description: Chart
@@ -272,12 +295,36 @@ paths:
                 from: { type: string, format: date-time }
                 to: { type: string, format: date-time }
                 timezone: { type: string }
+                currency: { type: string, description: Only for the price metrics }
       responses:
         '200':
           description: Chart
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Chart' }
+        '400': { $ref: '#/components/responses/Error' }
+
+  /api/v1/prices/changes:
+    get:
+      summary: Items whose price changed most, biggest change first
+      description: |
+        Compares each item's latest purchase in the range with its last purchase before the range,
+        or else the first one in it. Items without two comparable purchases are left out. Without
+        `items` and `categories`, all items are compared.
+      parameters:
+        - { name: items, in: query, schema: { type: array, items: { type: string } }, style: form, explode: false, description: Item IDs (comma-separated or repeated) }
+        - { name: categories, in: query, schema: { type: array, items: { type: string } }, style: form, explode: false, description: Tag IDs or `all` }
+        - { name: direction, in: query, schema: { type: string, enum: [up, down] }, description: Only items that got more expensive or cheaper }
+        - { $ref: '#/components/parameters/Currency' }
+        - { $ref: '#/components/parameters/From' }
+        - { $ref: '#/components/parameters/To' }
+        - { name: limit, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        '200':
+          description: Price changes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PriceChanges' }
         '400': { $ref: '#/components/responses/Error' }
 
   /api/v1/sync:
@@ -298,6 +345,7 @@ paths:
 
 components:
   parameters:
+    Currency: { name: currency, in: query, schema: { type: string }, description: Currency of the price metrics; defaults to the configured one. Nothing is converted }
     ItemID:
       name: id
       in: path
@@ -329,11 +377,16 @@ components:
   schemas:
     Metric:
       type: string
-      enum: [consumed, purchased, spend, quantity, events]
+      enum: [consumed, purchased, spend, quantity, events, price, price_index]
       default: consumed
       description: |
         consumed = consume events plus negative reconciliation deltas; purchased = purchased units;
-        spend = purchased units x unit_price; quantity = stock level carried forward; events = count.
+        spend = purchased units x unit_price; quantity = stock level carried forward; events = count;
+        price = average price paid per item, weighted by amount; price_index = price level relative
+        to 100 at the start, for an item, category or total. Price is per kg or litre for items
+        bought with a measure, otherwise per unit, and can only be grouped by item. Buckets without a
+        purchase repeat the last known price. An index
+        combines items by their share of spend in the range.
     Interval:
       type: string
       enum: [day, week, month, quarter, year]
@@ -374,13 +427,43 @@ components:
       properties:
         type: { type: string, enum: [purchase, consume, adjust] }
         quantity: { type: number, description: Positive for purchase/consume; signed for adjust }
-        unit_price: { type: number }
-        currency: { type: string }
+        unit_price: { type: number, minimum: 0, description: Price of one unit as counted in Homebox }
+        measure: { $ref: '#/components/schemas/MeasureInput' }
+        currency: { type: string, description: ISO 4217 code. Purchases without one count as the configured default currency }
         vendor: { type: string }
         code_used: { type: string }
         note: { type: string }
         occurred_at: { type: string, format: date-time, description: Defaults to now }
         allow_negative: { type: boolean, default: false, description: Allow consumption below zero }
+    MeasureInput:
+      type: object
+      description: Weight or volume of a purchase, for prices per kg or litre. Only valid on purchases
+      required: [amount, unit]
+      properties:
+        amount: { type: number, exclusiveMinimum: true, minimum: 0, description: Total for the whole purchase }
+        unit: { type: string, enum: [kg, dag, g, l, dl, cl, ml] }
+        price: { type: number, minimum: 0, description: Price per kg or litre whatever the unit. Replaces unit_price }
+    MeasureCorrection:
+      type: object
+      description: Like MeasureInput, but a price alone keeps the recorded amount and unit
+      properties:
+        amount: { type: number, exclusiveMinimum: true, minimum: 0 }
+        unit: { type: string, enum: [kg, dag, g, l, dl, cl, ml] }
+        price: { type: number, minimum: 0 }
+    Measure:
+      type: object
+      properties:
+        amount: { type: number, description: Total for the whole purchase }
+        unit: { type: string, enum: [kg, l] }
+        price: { type: number, description: Price per kg or litre, derived from unit_price }
+    PurchaseCorrection:
+      type: object
+      minProperties: 1
+      properties:
+        unit_price: { type: number, minimum: 0 }
+        measure: { $ref: '#/components/schemas/MeasureCorrection' }
+        currency: { type: string }
+        vendor: { type: string }
     Event:
       type: object
       properties:
@@ -390,6 +473,7 @@ components:
         delta: { type: number }
         quantity_after: { type: number }
         unit_price: { type: number }
+        measure: { $ref: '#/components/schemas/Measure' }
         currency: { type: string }
         vendor: { type: string }
         code_used: { type: string }
@@ -408,6 +492,44 @@ components:
         note: { type: string }
         created_at: { type: string, format: date-time }
         event: { $ref: '#/components/schemas/Event' }
+    PriceUnit:
+      type: string
+      enum: [unit, kg, l]
+      description: What a price is per; `unit` is one unit as counted in Homebox
+    Skipped:
+      type: object
+      description: Purchases in the range left out of a price result; absent when there are none
+      properties:
+        no_price: { type: integer, description: Recorded without a price or for free }
+        other_currency: { type: integer }
+        other_unit: { type: integer, description: Not comparable with the item's other purchases, e.g. no weight recorded }
+    PricePaid:
+      type: object
+      properties:
+        price: { type: number }
+        at: { type: string, format: date-time }
+        vendor: { type: string }
+    PriceChanges:
+      type: object
+      properties:
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        currency: { type: string }
+        skipped: { $ref: '#/components/schemas/Skipped' }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              item_id: { type: string }
+              name: { type: string }
+              unit: { $ref: '#/components/schemas/PriceUnit' }
+              first: { $ref: '#/components/schemas/PricePaid' }
+              latest: { $ref: '#/components/schemas/PricePaid' }
+              lowest: { $ref: '#/components/schemas/PricePaid' }
+              highest: { $ref: '#/components/schemas/PricePaid' }
+              purchases: { type: integer, description: Purchases compared, including the first }
+              change_percent: { type: number }
     Chart:
       type: object
       properties:
@@ -417,6 +539,7 @@ components:
         from: { type: string, format: date-time }
         to: { type: string, format: date-time }
         timezone: { type: string }
+        currency: { type: string, description: Only for the price metrics }
         series:
           type: array
           items:
@@ -425,6 +548,7 @@ components:
               key: { type: string }
               kind: { type: string, enum: [item, category, total] }
               name: { type: string }
+              unit: { $ref: '#/components/schemas/PriceUnit' }
               points:
                 type: array
                 items:

@@ -49,11 +49,20 @@ On startup and then every `sync.interval`, the service lists Homebox items and f
 ## Ledger and reconciliation
 
 - Every `purchase`, `consume` or `adjust` is stored as an event, and the new quantity is pushed to Homebox.
+- A purchase stores its unit price and, optionally, its total weight (kg) or volume (l). The price per kg or litre is derived from the two.
+- The price, measure, currency and vendor of a purchase can be corrected later. Quantities can't: record an `adjust` instead.
 - Reconciliation compares a physical count with the quantity in Homebox, for one item or as a batch stock-take. With `apply: true` the difference is recorded and written back.
 
 ## Charts
 
 `/api/v1/charts` returns JSON time series of consumption, purchases, spend or stock level per item, per category (Homebox tag) or as a total. Buckets can be daily, weekly, monthly, quarterly or yearly.
+
+Two metrics follow prices:
+
+- `price` is the total paid divided by the amount bought, per item. Buckets without a purchase repeat the last known price.
+- `price_index` starts at 100 and combines items, so it also works per category. Each bucket applies the geometric mean of the items' price changes, weighted by their share of spend in the range. A new item doesn't move the index, and a temporary discount returns it to where it was. The weights depend on the range, so compare values within one chart only.
+
+Currencies are never converted. Purchases without one count as `pricing.default_currency`.
 
 ## Observability
 

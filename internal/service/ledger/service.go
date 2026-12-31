@@ -64,6 +64,14 @@ func (s *Service) RecordEvent(ctx context.Context, in EventInput) (_ *Event, err
 		return nil, err
 	}
 	span.SetAttributes(attribute.Float64("delta", delta))
+	if in.Type != EventPurchase && in.Measure != nil {
+		return nil, &ValidationError{"a measure can only be set on purchases"}
+	}
+	// Priced before touching Homebox, so invalid input changes nothing.
+	priced := Event{Delta: delta}
+	if err := priced.setPrice(in.UnitPrice, in.Measure); err != nil {
+		return nil, err
+	}
 	if in.OccurredAt.IsZero() {
 		in.OccurredAt = s.now()
 	}
@@ -77,7 +85,8 @@ func (s *Service) RecordEvent(ctx context.Context, in EventInput) (_ *Event, err
 
 		event, err = tx.InsertEvent(ctx, Event{
 			ItemID: in.ItemID, Type: in.Type, Delta: delta, QuantityAfter: next,
-			UnitPrice: in.UnitPrice, Currency: in.Currency, Vendor: in.Vendor,
+			UnitPrice: priced.UnitPrice, Measure: priced.Measure,
+			Currency: normalizeCurrency(in.Currency), Vendor: in.Vendor,
 			CodeUsed: in.CodeUsed, Note: in.Note, OccurredAt: in.OccurredAt,
 		})
 		return next, err
@@ -87,6 +96,48 @@ func (s *Service) RecordEvent(ctx context.Context, in EventInput) (_ *Event, err
 	}
 
 	s.events.Add(ctx, 1, metric.WithAttributes(attribute.String("type", string(in.Type))))
+	return event, nil
+}
+
+// CorrectPurchase changes the price, measure, currency or vendor of a recorded purchase. Quantities
+// stay as they are, so Homebox is not touched.
+func (s *Service) CorrectPurchase(ctx context.Context, id string, in PurchaseCorrection) (_ *Event, err error) {
+	ctx, span := tracer.Start(ctx, "ledger.CorrectPurchase", trace.WithAttributes(attribute.String("event_id", id)))
+	defer observability.End(span, &err)
+
+	if in.UnitPrice == nil && in.Measure == nil && in.Currency == nil && in.Vendor == nil {
+		return nil, &ValidationError{"nothing to change"}
+	}
+
+	tx, event, err := s.repo.BeginPurchase(ctx, id)
+	if errors.Is(err, ErrNotFound) {
+		return nil, fmt.Errorf("purchase %s: %w", id, ErrNotFound)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("begin transaction: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback(ctx)
+		}
+	}()
+
+	if err = event.setPrice(in.UnitPrice, in.Measure); err != nil {
+		return nil, err
+	}
+	if in.Currency != nil {
+		event.Currency = normalizeCurrency(*in.Currency)
+	}
+	if in.Vendor != nil {
+		event.Vendor = *in.Vendor
+	}
+
+	if event, err = tx.UpdatePurchase(ctx, *event); err != nil {
+		return nil, fmt.Errorf("update purchase: %w", err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit: %w", err)
+	}
 	return event, nil
 }
 
