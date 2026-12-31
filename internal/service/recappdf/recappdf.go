@@ -104,7 +104,7 @@ func (d *deck) comparedNote() string {
 }
 
 // row is a line of a ranked list. Share is the length of its bar, from 0 to 1, and trend its colour:
-// black without one.
+// blue without a change.
 type row struct {
 	name, value, note string
 	share             float64
@@ -124,8 +124,8 @@ func (d *deck) list(title string, rows []row) {
 		d.text(pageWidth-margin-valueWidth, y, valueWidth, r.value, style{regular, 15 * scale, black, "R"})
 		barY := y + lineHeight(15*scale) + 0.8*scale
 		if r.share > 0 {
-			color := black
-			if r.trend != nil {
+			color := blue
+			if r.trend != nil && changeColor(*r.trend) != black {
 				color = changeColor(*r.trend)
 			}
 			d.bar(rightX, barY, math.Max(1, rightWidth*math.Min(1, r.share)), 1.6*scale, color)
@@ -258,8 +258,9 @@ func (d *deck) table(columns []column, rows [][]cell) int {
 
 	header := make([]cell, len(columns))
 	for i, c := range columns {
-		header[i] = cell{text: c.title, weight: bold}
+		header[i] = cell{text: c.title, weight: bold, color: white}
 	}
+	d.bar(left, y, width, height, blue)
 	for _, row := range append([][]cell{header}, shown...) {
 		x := left
 		for i, c := range columns {
@@ -324,13 +325,13 @@ func (d *deck) months(s analytics.Spend, suffix string) {
 		}
 		if m.Total > 0 {
 			h := math.Max(0.5, height*m.Total/highest)
-			d.bar(x, bottom-h, width, h, black)
+			d.bar(x, bottom-h, width, h, blue)
 		}
 		d.text(rightX+float64(i)*slot, bottom+2, slot*0.8, monthName(m.Month)[:3], style{regular, 9, black, "C"})
 	}
 	d.rule(rightX, bottom, rightWidth)
 	if compared {
-		d.bar(rightX, 38, 4, 4, black)
+		d.bar(rightX, 38, 4, 4, blue)
 		d.text(rightX+6, 37.5, 30, strconv.Itoa(d.recap.Year), style{regular, 11, black, "L"})
 		d.outline(rightX+30, 38, 4, 4)
 		d.text(rightX+36, 37.5, 30, strconv.Itoa(d.recap.Year-1), style{regular, 11, black, "L"})

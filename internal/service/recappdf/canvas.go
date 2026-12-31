@@ -29,10 +29,12 @@ const (
 
 type rgb struct{ r, g, b int }
 
-// The slides are black on white. Green and red are only for changes against the previous year.
+// The slides are black on white, with one accent colour for headlines, charts and table headers.
+// Green and red are only for changes against the previous year.
 var (
 	white = rgb{255, 255, 255}
 	black = rgb{0, 0, 0}
+	blue  = rgb{29, 78, 216}
 	green = rgb{21, 128, 61}
 	red   = rgb{200, 30, 30}
 )
@@ -126,7 +128,7 @@ func (c *canvas) headline(x, y, w float64, s string, largest float64) {
 		}
 	}
 	// Anchored at the bottom, so the text below stays at the same distance.
-	c.text(x, y+lineHeight(largest)-lineHeight(size), w, s, style{bold, size, black, "L"})
+	c.text(x, y+lineHeight(largest)-lineHeight(size), w, s, style{bold, size, blue, "L"})
 }
 
 // paragraph wraps s in a box of width w and returns the y below it.
