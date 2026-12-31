@@ -34,6 +34,7 @@ type Catalog interface {
 
 type Ledger interface {
 	RecordEvent(ctx context.Context, in ledger.EventInput) (*ledger.Event, error)
+	CorrectPurchase(ctx context.Context, id string, in ledger.PurchaseCorrection) (*ledger.Event, error)
 	ReconcileBatch(ctx context.Context, in []ledger.ReconcileInput) []ledger.ReconcileResult
 	ListEvents(ctx context.Context, f ledger.EventFilter) ([]ledger.Event, error)
 	ListReconciliations(ctx context.Context, itemID string, limit int) ([]ledger.Reconciliation, error)
@@ -41,6 +42,8 @@ type Ledger interface {
 
 type Analytics interface {
 	Series(ctx context.Context, q analytics.Query) (*analytics.Chart, error)
+	PriceChanges(ctx context.Context, q analytics.ChangesQuery) (*analytics.PriceChanges, error)
+	VendorPrices(ctx context.Context, q analytics.VendorPricesQuery) (*analytics.VendorPrices, error)
 }
 
 // Homebox is the read-only part of the Homebox client used for browsing.
@@ -83,7 +86,7 @@ func NewServer(cfg Config, deps Deps, logger *zap.Logger) (*sdk.Server, error) {
 	texts, err := renderTemplates("templates", templateData{
 		CodeFields: cfg.CodeFields,
 		EventTypes: strs(ledger.EventPurchase, ledger.EventConsume, ledger.EventAdjust),
-		Metrics:    strs(analytics.MetricConsumed, analytics.MetricPurchased, analytics.MetricSpend, analytics.MetricQuantity, analytics.MetricEvents),
+		Metrics:    strs(analytics.Metrics...),
 		Intervals:  strs(analytics.IntervalDay, analytics.IntervalWeek, analytics.IntervalMonth, analytics.IntervalQuarter, analytics.IntervalYear),
 		GroupBys:   strs(analytics.GroupByItem, analytics.GroupByCategory, analytics.GroupByTotal),
 	})

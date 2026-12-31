@@ -53,6 +53,18 @@ func queryList(c *gin.Context, name string) []string {
 	return out
 }
 
+func queryBool(c *gin.Context, name string) (bool, error) {
+	v := c.Query(name)
+	if v == "" {
+		return false, nil
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, &badRequest{name + " must be true or false"}
+	}
+	return b, nil
+}
+
 func (h *Handler) lookup(c *gin.Context) {
 	limit, err := queryInt(c, "limit")
 	if err != nil {
@@ -60,8 +72,14 @@ func (h *Handler) lookup(c *gin.Context) {
 		return
 	}
 
+	vendorOnly, err := queryBool(c, "vendor_only")
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+
 	res, err := h.catalog.Resolve(c.Request.Context(), catalog.LookupQuery{
-		Code: c.Query("code"), Vendor: c.Query("vendor"), Text: c.Query("q"), Limit: limit,
+		Code: c.Query("code"), Vendor: c.Query("vendor"), VendorOnly: vendorOnly, Text: c.Query("q"), Limit: limit,
 	})
 	if err != nil {
 		h.writeError(c, err)
@@ -155,6 +173,21 @@ func (h *Handler) listEvents(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, events)
+}
+
+func (h *Handler) correctPurchase(c *gin.Context) {
+	var in ledger.PurchaseCorrection
+	if err := decode(c, &in); err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	ev, err := h.ledger.CorrectPurchase(c.Request.Context(), c.Param("id"), in)
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, ev)
 }
 
 type scanRequest struct {
@@ -257,6 +290,7 @@ func (h *Handler) chartQuery(c *gin.Context) {
 		From:       from,
 		To:         to,
 		Timezone:   c.Query("timezone"),
+		Currency:   c.Query("currency"),
 	})
 }
 
@@ -276,6 +310,71 @@ func (h *Handler) chart(c *gin.Context, q analytics.Query) {
 		return
 	}
 	c.JSON(http.StatusOK, chart)
+}
+
+func (h *Handler) priceChanges(c *gin.Context) {
+	from, err := queryTime(c, "from")
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	to, err := queryTime(c, "to")
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	limit, err := queryInt(c, "limit")
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	changes, err := h.analytics.PriceChanges(c.Request.Context(), analytics.ChangesQuery{
+		Items:      queryList(c, "items"),
+		Categories: queryList(c, "categories"),
+		Direction:  analytics.Direction(c.Query("direction")),
+		Currency:   c.Query("currency"),
+		From:       from,
+		To:         to,
+		Limit:      limit,
+	})
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, changes)
+}
+
+func (h *Handler) vendorPrices(c *gin.Context) {
+	from, err := queryTime(c, "from")
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	to, err := queryTime(c, "to")
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	limit, err := queryInt(c, "limit")
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+
+	prices, err := h.analytics.VendorPrices(c.Request.Context(), analytics.VendorPricesQuery{
+		Items:      queryList(c, "items"),
+		Categories: queryList(c, "categories"),
+		Currency:   c.Query("currency"),
+		From:       from,
+		To:         to,
+		Limit:      limit,
+	})
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, prices)
 }
 
 func (h *Handler) sync(c *gin.Context) {

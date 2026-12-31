@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -16,7 +17,8 @@ import (
 const indexBatchSize = 64
 
 // Sync mirrors Homebox items into the search index. Items whose updatedAt is unchanged are
-// skipped; changed items are re-embedded only when their content hash differs.
+// skipped unless their vendors changed; changed items are re-embedded only when their content hash
+// differs.
 func (s *Service) Sync(ctx context.Context) (stats SyncStats, err error) {
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
@@ -54,6 +56,11 @@ func (s *Service) Sync(ctx context.Context) (stats SyncStats, err error) {
 		indexed[h.ID] = h.Payload
 	}
 
+	vendors, err := s.vendors.ListVendors(ctx)
+	if err != nil {
+		return stats, fmt.Errorf("list vendors: %w", err)
+	}
+
 	seen := make(map[string]struct{}, len(summaries))
 	var batch []search.Document
 	for _, sum := range summaries {
@@ -65,8 +72,19 @@ func (s *Service) Sync(ctx context.Context) (stats SyncStats, err error) {
 
 		payload, ok := indexed[sum.ID]
 		updatedAt := sum.UpdatedAt.UTC().Format(time.RFC3339Nano)
-		if ok && payload[fieldUpdatedAt] == updatedAt && payload[fieldModel] == s.cfg.EmbeddingModel {
-			stats.Unchanged++
+		// Items indexed before vendor tagging lack the Homebox vendor and are fetched once.
+		homeboxVendor, tagged := payload[fieldHomeboxVendor].(string)
+		if ok && tagged && payload[fieldUpdatedAt] == updatedAt && payload[fieldModel] == s.cfg.EmbeddingModel {
+			// Purchases and code links add vendors without always changing the item in Homebox.
+			tags := vendorPayload(homeboxVendor, vendors[sum.ID])
+			if slices.Equal(payloadStrings(payload, fieldVendors), tags[fieldVendors].([]string)) {
+				stats.Unchanged++
+				continue
+			}
+			if err := s.points.SetPayload(ctx, sum.ID, tags); err != nil {
+				return stats, fmt.Errorf("refresh vendors of %s: %w", sum.ID, err)
+			}
+			stats.Upserted++
 			continue
 		}
 
@@ -74,14 +92,16 @@ func (s *Service) Sync(ctx context.Context) (stats SyncStats, err error) {
 		if err != nil {
 			return stats, fmt.Errorf("get homebox item %s: %w", sum.ID, err)
 		}
-		doc, err := buildDocument(entity, s.cfg.CodeFields, s.cfg.EmbeddingModel)
+		doc, err := buildDocument(entity, vendors[sum.ID], s.cfg.CodeFields, s.cfg.EmbeddingModel)
 		if err != nil {
 			return stats, fmt.Errorf("build document for %s: %w", sum.ID, err)
 		}
 
 		// Quantity changes bump updatedAt without changing searchable content.
 		if ok && payload[fieldContentHash] == doc.Payload[fieldContentHash] {
-			if err := s.points.SetPayload(ctx, sum.ID, map[string]any{fieldUpdatedAt: doc.Payload[fieldUpdatedAt]}); err != nil {
+			refresh := vendorPayload(entity.PurchaseFrom, vendors[sum.ID])
+			refresh[fieldUpdatedAt] = doc.Payload[fieldUpdatedAt]
+			if err := s.points.SetPayload(ctx, sum.ID, refresh); err != nil {
 				return stats, fmt.Errorf("refresh %s: %w", sum.ID, err)
 			}
 			stats.Upserted++

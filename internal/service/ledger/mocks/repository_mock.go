@@ -17,10 +17,19 @@ func NewMockRepository(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockRepository {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockRepository{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -74,7 +83,7 @@ type MockRepository_BeginItem_Call struct {
 // BeginItem is a helper method to define mock.On call
 //   - ctx context.Context
 //   - itemID string
-func (_e *MockRepository_Expecter) BeginItem(ctx interface{}, itemID interface{}) *MockRepository_BeginItem_Call {
+func (_e *MockRepository_Expecter) BeginItem(ctx any, itemID any) *MockRepository_BeginItem_Call {
 	return &MockRepository_BeginItem_Call{Call: _e.mock.On("BeginItem", ctx, itemID)}
 }
 
@@ -142,7 +151,7 @@ type MockRepository_ListEvents_Call struct {
 // ListEvents is a helper method to define mock.On call
 //   - ctx context.Context
 //   - f ledger.EventFilter
-func (_e *MockRepository_Expecter) ListEvents(ctx interface{}, f interface{}) *MockRepository_ListEvents_Call {
+func (_e *MockRepository_Expecter) ListEvents(ctx any, f any) *MockRepository_ListEvents_Call {
 	return &MockRepository_ListEvents_Call{Call: _e.mock.On("ListEvents", ctx, f)}
 }
 
@@ -211,7 +220,7 @@ type MockRepository_ListReconciliations_Call struct {
 //   - ctx context.Context
 //   - itemID string
 //   - limit int
-func (_e *MockRepository_Expecter) ListReconciliations(ctx interface{}, itemID interface{}, limit interface{}) *MockRepository_ListReconciliations_Call {
+func (_e *MockRepository_Expecter) ListReconciliations(ctx any, itemID any, limit any) *MockRepository_ListReconciliations_Call {
 	return &MockRepository_ListReconciliations_Call{Call: _e.mock.On("ListReconciliations", ctx, itemID, limit)}
 }
 
@@ -244,6 +253,80 @@ func (_c *MockRepository_ListReconciliations_Call) Return(reconciliations []ledg
 }
 
 func (_c *MockRepository_ListReconciliations_Call) RunAndReturn(run func(ctx context.Context, itemID string, limit int) ([]ledger.Reconciliation, error)) *MockRepository_ListReconciliations_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpdatePurchase provides a mock function for the type MockRepository
+func (_mock *MockRepository) UpdatePurchase(ctx context.Context, id string, fn func(e *ledger.Event) error) (*ledger.Event, error) {
+	ret := _mock.Called(ctx, id, fn)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdatePurchase")
+	}
+
+	var r0 *ledger.Event
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, func(e *ledger.Event) error) (*ledger.Event, error)); ok {
+		return returnFunc(ctx, id, fn)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, func(e *ledger.Event) error) *ledger.Event); ok {
+		r0 = returnFunc(ctx, id, fn)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*ledger.Event)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, func(e *ledger.Event) error) error); ok {
+		r1 = returnFunc(ctx, id, fn)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockRepository_UpdatePurchase_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdatePurchase'
+type MockRepository_UpdatePurchase_Call struct {
+	*mock.Call
+}
+
+// UpdatePurchase is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id string
+//   - fn func(e *ledger.Event) error
+func (_e *MockRepository_Expecter) UpdatePurchase(ctx any, id any, fn any) *MockRepository_UpdatePurchase_Call {
+	return &MockRepository_UpdatePurchase_Call{Call: _e.mock.On("UpdatePurchase", ctx, id, fn)}
+}
+
+func (_c *MockRepository_UpdatePurchase_Call) Run(run func(ctx context.Context, id string, fn func(e *ledger.Event) error)) *MockRepository_UpdatePurchase_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 func(e *ledger.Event) error
+		if args[2] != nil {
+			arg2 = args[2].(func(e *ledger.Event) error)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockRepository_UpdatePurchase_Call) Return(event *ledger.Event, err error) *MockRepository_UpdatePurchase_Call {
+	_c.Call.Return(event, err)
+	return _c
+}
+
+func (_c *MockRepository_UpdatePurchase_Call) RunAndReturn(run func(ctx context.Context, id string, fn func(e *ledger.Event) error) (*ledger.Event, error)) *MockRepository_UpdatePurchase_Call {
 	_c.Call.Return(run)
 	return _c
 }

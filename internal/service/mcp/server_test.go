@@ -48,6 +48,7 @@ type fakeLedger struct {
 	events    []ledger.EventInput
 	reconcile []ledger.ReconcileInput
 	filter    ledger.EventFilter
+	corrected ledger.PurchaseCorrection
 	err       error
 }
 
@@ -60,6 +61,14 @@ func (f *fakeLedger) RecordEvent(_ context.Context, in ledger.EventInput) (*ledg
 	}
 	f.events = append(f.events, in)
 	return &ledger.Event{ID: "e1", ItemID: in.ItemID, Type: in.Type, Delta: in.Quantity}, nil
+}
+
+func (f *fakeLedger) CorrectPurchase(_ context.Context, id string, in ledger.PurchaseCorrection) (*ledger.Event, error) {
+	if id != "e1" {
+		return nil, ledger.ErrNotFound
+	}
+	f.corrected = in
+	return &ledger.Event{ID: id, Type: ledger.EventPurchase}, nil
 }
 
 func (f *fakeLedger) ReconcileBatch(_ context.Context, in []ledger.ReconcileInput) []ledger.ReconcileResult {
@@ -80,7 +89,21 @@ func (f *fakeLedger) ListReconciliations(context.Context, string, int) ([]ledger
 	return nil, nil
 }
 
-type fakeAnalytics struct{ got analytics.Query }
+type fakeAnalytics struct {
+	got     analytics.Query
+	changes analytics.ChangesQuery
+	vendors analytics.VendorPricesQuery
+}
+
+func (f *fakeAnalytics) VendorPrices(_ context.Context, q analytics.VendorPricesQuery) (*analytics.VendorPrices, error) {
+	f.vendors = q
+	return &analytics.VendorPrices{Items: []analytics.ItemVendorPrices{}}, nil
+}
+
+func (f *fakeAnalytics) PriceChanges(_ context.Context, q analytics.ChangesQuery) (*analytics.PriceChanges, error) {
+	f.changes = q
+	return &analytics.PriceChanges{Items: []analytics.PriceChange{}}, nil
+}
 
 func (f *fakeAnalytics) Series(_ context.Context, q analytics.Query) (*analytics.Chart, error) {
 	f.got = q
@@ -182,7 +205,7 @@ func TestServerInfo(t *testing.T) {
 		assert.NotNil(t, tool.InputSchema, tool.Name)
 		assert.NotNil(t, tool.Annotations, tool.Name)
 	}
-	assert.Len(t, names, 14)
+	assert.Len(t, names, 17)
 
 	assert.True(t, names["search_items"].Annotations.ReadOnlyHint)
 	assert.True(t, *names["delete_code"].Annotations.DestructiveHint)
@@ -247,6 +270,24 @@ func TestRecordEvent(t *testing.T) {
 	res = f.call(t, "record_event", map[string]any{"item_id": "rice", "type": "consume", "quantity": 1}, nil)
 	assert.True(t, res.IsError)
 	assert.Equal(t, "internal error", errorText(res))
+}
+
+func TestRecordAndCorrectPricePerKg(t *testing.T) {
+	f := newFixture(t)
+	res := f.call(t, "record_event", map[string]any{"item_id": "rice", "type": "purchase", "quantity": 1, "measure": map[string]any{"amount": 634, "unit": "g", "price": 8.99}}, nil)
+	require.False(t, res.IsError, errorText(res))
+	require.Len(t, f.ledger.events, 1)
+	assert.Equal(t, &ledger.Measure{Amount: 634, Unit: "g", Price: new(8.99)}, f.ledger.events[0].Measure)
+
+	res = f.call(t, "correct_purchase", map[string]any{"event_id": "e1", "unit_price": 1.5, "currency": "EUR"}, nil)
+	require.False(t, res.IsError, errorText(res))
+	assert.Equal(t, 1.5, *f.ledger.corrected.UnitPrice)
+	assert.Equal(t, "EUR", *f.ledger.corrected.Currency)
+	assert.Nil(t, f.ledger.corrected.Vendor)
+
+	res = f.call(t, "correct_purchase", map[string]any{"event_id": "nope", "unit_price": 1}, nil)
+	assert.True(t, res.IsError)
+	assert.Contains(t, errorText(res), "not found")
 }
 
 func TestScan(t *testing.T) {
@@ -317,6 +358,22 @@ func TestGetChart(t *testing.T) {
 	res = f.call(t, "get_chart", map[string]any{}, nil)
 	assert.True(t, res.IsError)
 	assert.Contains(t, errorText(res), "items or categories")
+}
+
+func TestPriceTools(t *testing.T) {
+	f := newFixture(t)
+	res := f.call(t, "list_price_changes", map[string]any{"direction": "up", "limit": 3}, nil)
+	require.False(t, res.IsError, errorText(res))
+	assert.Equal(t, analytics.ChangesQuery{Direction: analytics.DirectionUp, Limit: 3}, f.analytics.changes)
+
+	res = f.call(t, "compare_vendor_prices", map[string]any{"items": []string{"rice"}, "limit": 3}, nil)
+	require.False(t, res.IsError, errorText(res))
+	assert.Equal(t, analytics.VendorPricesQuery{Items: []string{"rice"}, Limit: 3}, f.analytics.vendors)
+
+	res = f.call(t, "get_chart", map[string]any{"items": []string{"rice"}, "metric": "price", "currency": "USD"}, nil)
+	require.False(t, res.IsError, errorText(res))
+	assert.Equal(t, analytics.MetricPrice, f.analytics.got.Metric)
+	assert.Equal(t, "USD", f.analytics.got.Currency)
 }
 
 func TestStreamableHTTP(t *testing.T) {

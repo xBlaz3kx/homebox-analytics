@@ -25,20 +25,27 @@ const (
 var (
 	ErrNotFound   = errors.New("not found")
 	ErrEmptyQuery = errors.New("code or text is required")
+	// ErrVendorRequired is returned when VendorOnly is set without a vendor.
+	ErrVendorRequired = errors.New("vendor is required with vendor_only")
 )
 
 // LookupQuery identifies an item by a scanned/entered code and/or free text (e.g. a receipt line).
 type LookupQuery struct {
-	Code   string
+	Code string
+	// Vendor scopes vendor-specific codes and breaks ties between similar text matches.
 	Vendor string
-	Text   string
-	Limit  int
+	// VendorOnly limits text matches to items tagged with Vendor.
+	VendorOnly bool
+	Text       string
+	Limit      int
 }
 
 type Candidate struct {
-	ItemID     string   `json:"item_id"`
-	Name       string   `json:"name"`
-	Tags       []string `json:"tags"`
+	ItemID string   `json:"item_id"`
+	Name   string   `json:"name"`
+	Tags   []string `json:"tags"`
+	// Vendors are the stores the item is known to be sold at.
+	Vendors    []string `json:"vendors"`
 	Location   string   `json:"location,omitempty"`
 	Score      float64  `json:"score"`
 	Similarity float64  `json:"similarity,omitempty"`

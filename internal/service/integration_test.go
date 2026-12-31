@@ -176,14 +176,15 @@ func TestEndToEnd(t *testing.T) {
 	require.NoError(t, err)
 
 	embedder := &countingEmbedder{}
+	codeRepo := catalog.NewPostgresCodeRepository(pool)
 	cat, err := catalog.NewService(catalog.Config{
 		CodeFields: []string{"EAN"}, EmbeddingModel: "fake", MinSimilarity: 0.5, MinMargin: 0.01,
-	}, hb, catalog.NewPostgresCodeRepository(pool), search.NewHybridSearch(embedder, search.NewEncoder(), index), index)
+	}, hb, codeRepo, codeRepo, search.NewHybridSearch(embedder, search.NewEncoder(), index), index)
 	require.NoError(t, err)
 
 	led, err := ledger.NewService(ledger.NewPostgresRepository(pool), hb, zap.NewNop())
 	require.NoError(t, err)
-	an := analytics.NewService(analytics.NewPostgresRepository(pool), hb)
+	an := analytics.NewService(analytics.NewPostgresRepository(pool), hb, "EUR")
 
 	t.Run("sync", func(t *testing.T) {
 		stats, err := cat.Sync(ctx)
@@ -274,5 +275,102 @@ func TestEndToEnd(t *testing.T) {
 		require.Len(t, chart.Series, 1)
 		assert.Equal(t, 5.0, total(chart.Series[0]))
 		assert.False(t, math.IsNaN(total(chart.Series[0])))
+	})
+
+	t.Run("prices", func(t *testing.T) {
+		kg, g500, perKg, newPerKg := 1.0, 500.0, 2.0, 3.0
+		_, err := led.RecordEvent(ctx, ledger.EventInput{ItemID: "rice", Type: ledger.EventPurchase, Quantity: 1, OccurredAt: now.AddDate(0, -3, 0),
+			Measure: &ledger.Measure{Amount: kg, Unit: "kg", Price: &perKg}})
+		require.NoError(t, err)
+		ev, err := led.RecordEvent(ctx, ledger.EventInput{ItemID: "rice", Type: ledger.EventPurchase, Quantity: 1, OccurredAt: now.AddDate(0, -1, 0),
+			Measure: &ledger.Measure{Amount: g500, Unit: "g", Price: &perKg}})
+		require.NoError(t, err)
+		assert.Equal(t, 0.5, ev.Measure.Amount)
+		assert.Equal(t, 1.0, *ev.UnitPrice)
+
+		fixed, err := led.CorrectPurchase(ctx, ev.ID, ledger.PurchaseCorrection{Measure: &ledger.Measure{Price: &newPerKg}})
+		require.NoError(t, err)
+		assert.Equal(t, 1.5, *fixed.UnitPrice)
+		assert.Equal(t, 3.0, *fixed.Measure.Price)
+		assert.Equal(t, 2.0, fake.quantity("rice"), "corrections leave the quantity alone")
+
+		var stored string
+		require.NoError(t, pool.QueryRow(ctx, `SELECT measure::text FROM events WHERE id::text = $1`, ev.ID).Scan(&stored))
+		assert.JSONEq(t, `{"amount": 0.5, "unit": "kg"}`, stored, "the price is derived, not stored")
+		var unmeasured int
+		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM events WHERE item_id = 'spaghetti' AND measure IS NULL`).Scan(&unmeasured))
+		assert.Equal(t, 3, unmeasured)
+		for _, bad := range []string{`{}`, `null`, `{"amount": 1}`, `{"unit": "kg"}`, `{"amount": 0, "unit": "kg"}`, `{"amount": 1, "unit": "g"}`} {
+			_, err = pool.Exec(ctx, `UPDATE events SET measure = $2::text::jsonb WHERE id::text = $1`, ev.ID, bad)
+			assert.ErrorContains(t, err, "events_measure_valid", bad)
+		}
+
+		for _, id := range []string{"not-a-uuid", "00000000-0000-0000-0000-000000000000"} {
+			_, err = led.CorrectPurchase(ctx, id, ledger.PurchaseCorrection{UnitPrice: &newPerKg})
+			assert.ErrorIs(t, err, ledger.ErrNotFound)
+		}
+
+		chart, err := an.Series(ctx, analytics.Query{Items: []string{"rice"}, Metric: analytics.MetricPrice, Interval: analytics.IntervalMonth})
+		require.NoError(t, err)
+		require.Len(t, chart.Series, 1)
+		pts := chart.Series[0].Points
+		assert.Equal(t, "kg", chart.Series[0].Unit)
+		assert.Equal(t, 2.0, pts[0].V)
+		assert.Equal(t, 3.0, pts[len(pts)-1].V)
+
+		changes, err := an.PriceChanges(ctx, analytics.ChangesQuery{})
+		require.NoError(t, err)
+		require.Len(t, changes.Items, 1)
+		assert.Equal(t, 50.0, changes.Items[0].ChangePercent)
+
+		store := "Lidl"
+		_, err = led.CorrectPurchase(ctx, ev.ID, ledger.PurchaseCorrection{Vendor: &store})
+		require.NoError(t, err)
+		_, err = led.RecordEvent(ctx, ledger.EventInput{ItemID: "rice", Type: ledger.EventPurchase, Quantity: 1, Vendor: "LIDL", OccurredAt: now.AddDate(0, 0, -1),
+			Measure: &ledger.Measure{Amount: g500, Unit: "g", Price: &perKg}})
+		require.NoError(t, err)
+		prices, err := an.VendorPrices(ctx, analytics.VendorPricesQuery{Items: []string{"rice"}})
+		require.NoError(t, err)
+		require.Len(t, prices.Items, 1)
+		require.Len(t, prices.Items[0].Vendors, 1)
+		assert.Equal(t, "LIDL", prices.Items[0].Vendors[0].Vendor)
+		assert.InDelta(t, 2.5, prices.Items[0].Vendors[0].Average, 1e-9)
+	})
+
+	t.Run("vendors", func(t *testing.T) {
+		// Another spelling of the vendor finds, and replaces, the link made as "mercator".
+		_, err := cat.LinkCode(ctx, "V-7781", " MERCATOR", "spaghetti", catalog.SourceManual)
+		require.NoError(t, err)
+		links, err := cat.ListCodes(ctx, "spaghetti")
+		require.NoError(t, err)
+		require.Len(t, links, 1)
+		assert.Equal(t, "mercator", links[0].Vendor)
+
+		for _, name := range []string{"Lidl", "LIDL", "Lidl"} {
+			_, err = led.RecordEvent(ctx, ledger.EventInput{ItemID: "rice", Type: ledger.EventPurchase, Quantity: 1, Vendor: name, OccurredAt: now})
+			require.NoError(t, err)
+		}
+		fake.mu.Lock()
+		fake.entities["rice"].PurchaseFrom = "Hofer"
+		fake.mu.Unlock()
+
+		before := embedder.texts
+		_, err = cat.Sync(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, before, embedder.texts, "vendor changes must not re-embed")
+
+		res, err := cat.Resolve(ctx, catalog.LookupQuery{Text: "rice", Vendor: "lidl", VendorOnly: true})
+		require.NoError(t, err)
+		require.Len(t, res.Candidates, 1)
+		assert.Equal(t, "rice", res.Candidates[0].ItemID)
+		assert.Equal(t, []string{"Hofer", "Lidl"}, res.Candidates[0].Vendors)
+
+		res, err = cat.Resolve(ctx, catalog.LookupQuery{Text: "rice", Vendor: "Spar", VendorOnly: true})
+		require.NoError(t, err)
+		assert.Equal(t, catalog.MatchNone, res.MatchType)
+
+		res, err = cat.Resolve(ctx, catalog.LookupQuery{Text: "rice", Vendor: "Spar"})
+		require.NoError(t, err)
+		assert.Equal(t, "rice", res.Candidates[0].ItemID, "a new vendor does not hide items")
 	})
 }

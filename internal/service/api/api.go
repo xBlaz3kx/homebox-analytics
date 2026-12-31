@@ -29,6 +29,7 @@ type Catalog interface {
 
 type Ledger interface {
 	RecordEvent(ctx context.Context, in ledger.EventInput) (*ledger.Event, error)
+	CorrectPurchase(ctx context.Context, id string, in ledger.PurchaseCorrection) (*ledger.Event, error)
 	Reconcile(ctx context.Context, in ledger.ReconcileInput) (*ledger.Reconciliation, error)
 	ReconcileBatch(ctx context.Context, in []ledger.ReconcileInput) []ledger.ReconcileResult
 	ListEvents(ctx context.Context, f ledger.EventFilter) ([]ledger.Event, error)
@@ -37,6 +38,8 @@ type Ledger interface {
 
 type Analytics interface {
 	Series(ctx context.Context, q analytics.Query) (*analytics.Chart, error)
+	PriceChanges(ctx context.Context, q analytics.ChangesQuery) (*analytics.PriceChanges, error)
+	VendorPrices(ctx context.Context, q analytics.VendorPricesQuery) (*analytics.VendorPrices, error)
 }
 
 // Check is a named readiness probe.
@@ -75,6 +78,8 @@ func NewHandler(c Catalog, l Ledger, a Analytics, checks []Check, logger *zap.Lo
 		item.POST("/reconcile", h.reconcile)
 	}
 
+	v1.PATCH("/events/:id", h.correctPurchase)
+
 	codes := v1.Group("/codes")
 	{
 		codes.POST("", h.linkCode)
@@ -93,6 +98,9 @@ func NewHandler(c Catalog, l Ledger, a Analytics, checks []Check, logger *zap.Lo
 		charts.GET("", h.chartQuery)
 		charts.POST("", h.chartBody)
 	}
+
+	v1.GET("/prices/changes", h.priceChanges)
+	v1.GET("/prices/vendors", h.vendorPrices)
 
 	v1.POST("/sync", h.sync)
 
@@ -143,7 +151,8 @@ func (h *Handler) writeError(c *gin.Context, err error) {
 		chartVE  *analytics.ValidationError
 	)
 	switch {
-	case errors.As(err, &bad), errors.As(err, &ledgerVE), errors.As(err, &chartVE), errors.Is(err, catalog.ErrEmptyQuery):
+	case errors.As(err, &bad), errors.As(err, &ledgerVE), errors.As(err, &chartVE), errors.Is(err, catalog.ErrEmptyQuery),
+		errors.Is(err, catalog.ErrVendorRequired):
 		status = http.StatusBadRequest
 	case errors.Is(err, catalog.ErrNotFound), errors.Is(err, ledger.ErrNotFound), errors.Is(err, homebox.ErrNotFound):
 		status = http.StatusNotFound
