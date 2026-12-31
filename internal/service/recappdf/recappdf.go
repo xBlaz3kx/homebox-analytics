@@ -181,7 +181,7 @@ func (d *deck) consumption() {
 	for i, cat := range c.ByCategory {
 		pairs[i] = pair{cat.Name, cat.TopItem.Name, number(cat.TopItem.Quantity)}
 	}
-	d.byCategory("Most used in each category", pairs)
+	d.byCategory("Most used in each category", "Quantity", pairs)
 }
 
 func (d *deck) spend(s analytics.Spend) {
@@ -225,30 +225,67 @@ func (d *deck) spend(s analytics.Spend) {
 	for i, cat := range s.ByCategory {
 		pairs[i] = pair{cat.Name, cat.TopItem.Name, amount(cat.TopItem.Total)}
 	}
-	d.byCategory("Biggest spend in each category"+suffix, pairs)
+	d.byCategory("Biggest spend in each category"+suffix, "Spend", pairs)
 	d.months(s, suffix)
+}
+
+type column struct {
+	title string
+	width float64
+	align string
+}
+
+type cell struct {
+	text string
+	// weight and color default to regular and black.
+	weight string
+	color  rgb
+}
+
+// table draws a bordered table in the middle of the page and returns how many rows didn't fit.
+func (d *deck) table(columns []column, rows [][]cell) int {
+	const top, bottom, padding, maxTableRows = 30.0, 158.0, 4.0, 14
+	shown := rows[:min(len(rows), maxTableRows)]
+	height := min(14, (bottom-top)/float64(len(shown)+1))
+	size := min(14, height*1.3)
+
+	width := 0.0
+	for _, c := range columns {
+		width += c.width
+	}
+	left := (pageWidth - width) / 2
+	y := top + (bottom-top-height*float64(len(shown)+1))/2
+
+	header := make([]cell, len(columns))
+	for i, c := range columns {
+		header[i] = cell{text: c.title, weight: bold}
+	}
+	for _, row := range append([][]cell{header}, shown...) {
+		x := left
+		for i, c := range columns {
+			d.outline(x, y, c.width+hairline, height+hairline)
+			d.text(x+padding, y+(height-lineHeight(size))/2, c.width-2*padding, row[i].text, style{row[i].weight, size, row[i].color, c.align})
+			x += c.width
+		}
+		y += height
+	}
+	return len(rows) - len(shown)
 }
 
 type pair struct{ category, item, value string }
 
-// byCategory lists one item per category in two columns.
-func (d *deck) byCategory(title string, pairs []pair) {
-	const perColumn, columnWidth, gap = 7, 130.0, 20.0
+// byCategory is a table with one item per category.
+func (d *deck) byCategory(title, valueTitle string, pairs []pair) {
 	if len(pairs) < 2 {
 		return // the same item as on the previous slide
 	}
 	d.page()
 	d.text(margin, 16, 280, title, style{bold, 14, black, "L"})
-	shown := pairs[:min(len(pairs), 2*perColumn)]
-	for i, p := range shown {
-		x := margin + float64(i/perColumn)*(columnWidth+gap)
-		y := 36 + float64(i%perColumn)*18
-		d.rule(x, y-2, columnWidth)
-		d.text(x, y, columnWidth, p.category, style{regular, 12, black, "L"})
-		d.text(x, y+5.5, columnWidth-47, p.item, style{bold, 14, black, "L"})
-		d.text(x+columnWidth-45, y+5.5, 45, p.value, style{regular, 16, black, "R"})
+	rows := make([][]cell, len(pairs))
+	for i, p := range pairs {
+		rows[i] = []cell{{text: p.category}, {text: p.item, weight: bold}, {text: p.value}}
 	}
-	if more := len(pairs) - len(shown); more > 0 {
+	if more := d.table([]column{{"Category", 75, "L"}, {"Item", 110, "L"}, {valueTitle, 55, "R"}}, rows); more > 0 {
 		d.footnote(fmt.Sprintf("And %d more %s.", more, plural(more, "category", "categories")))
 	}
 }
@@ -305,17 +342,15 @@ func (d *deck) trends() {
 	if d.recap.Compared == nil {
 		return
 	}
-	type fact struct {
-		label, name, detail string
-		trend               analytics.Trend
+	var rows [][]cell
+	fact := func(label, name string, t analytics.Trend, format func(float64) string) {
+		rows = append(rows, []cell{{text: label}, {text: name, weight: bold}, {text: format(t.Previous)}, {text: format(t.Current)},
+			{text: changeText(t), weight: bold, color: changeColor(t)}})
 	}
-	var facts []fact
 	add := func(label string, m *analytics.Mover, format func(float64) string) {
-		if m == nil {
-			return
+		if m != nil {
+			fact(label, m.Name, m.Trend, format)
 		}
-		t := m.Trend
-		facts = append(facts, fact{label, m.Name, format(t.Previous) + " to " + format(t.Current), t})
 	}
 	for _, s := range d.recap.Spend {
 		if s.Trend == nil {
@@ -323,7 +358,7 @@ func (d *deck) trends() {
 		}
 		amount := func(v float64) string { return money(v, s.Currency) }
 		if s.Trend.Current > 0 || s.Trend.Previous > 0 {
-			facts = append(facts, fact{"Total spend", amount(s.Trend.Current), "was " + amount(s.Trend.Previous), *s.Trend})
+			fact("Total spend", "All items", *s.Trend, amount)
 		}
 		if m := s.CategoryMovers; m != nil {
 			add("Category that grew most", m.Up, amount)
@@ -334,22 +369,13 @@ func (d *deck) trends() {
 		add("Consumption that rose most", m.Up, number)
 		add("Consumption that fell most", m.Down, number)
 	}
-	if len(facts) == 0 {
+	if len(rows) == 0 {
 		return
 	}
 
 	d.page()
 	d.text(margin, 16, 280, fmt.Sprintf("Compared with %d", d.recap.Year-1), style{bold, 14, black, "L"})
-	const perColumn, columnWidth, gap = 3, 130.0, 20.0
-	for i, f := range facts[:min(len(facts), 2*perColumn)] {
-		x := margin + float64(i/perColumn)*(columnWidth+gap)
-		y := 38 + float64(i%perColumn)*41
-		d.rule(x, y-3, columnWidth)
-		d.text(x, y, columnWidth, f.label, style{regular, 13, black, "L"})
-		d.text(x, y+6, columnWidth-45, f.name, style{bold, 22, black, "L"})
-		d.text(x+columnWidth-43, y+6, 43, changeText(f.trend), style{bold, 22, changeColor(f.trend), "R"})
-		d.text(x, y+17, columnWidth, f.detail, style{regular, 13, black, "L"})
-	}
+	d.table([]column{{"", 80, "L"}, {"Name", 80, "L"}, {strconv.Itoa(d.recap.Year - 1), 45, "R"}, {strconv.Itoa(d.recap.Year), 45, "R"}, {"Change", 30, "R"}}, rows)
 	d.footnote(d.comparedNote())
 }
 

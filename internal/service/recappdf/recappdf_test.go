@@ -98,7 +98,8 @@ func TestRender(t *testing.T) {
 	pages, pdf := render(t, full())
 	assert.Equal(t, 9, pages)
 
-	// RECAP_PDF=/tmp/recap.pdf go test ./internal/service/recappdf writes the sample for a look.
+	// RECAP_PDF=/tmp/recap.pdf go test ./internal/service/recappdf writes the sample for a look, and
+	// RECAP_PDF_LONG the one with overlong lists.
 	if path := os.Getenv("RECAP_PDF"); path != "" {
 		require.NoError(t, os.WriteFile(path, pdf, 0o600))
 	}
@@ -123,9 +124,15 @@ func TestRenderManyRowsAndOddNames(t *testing.T) {
 	}
 	r.Spend[0].TopItems = top
 	r.Consumption.Top[0].Name = "🍜"
+	for len(r.Consumption.ByCategory) < 20 {
+		r.Consumption.ByCategory = append(r.Consumption.ByCategory, r.Consumption.ByCategory[0])
+	}
 	r.Spend = append(r.Spend, analytics.Spend{Currency: "USD", Amount: analytics.Amount{Total: 5},
 		TopItems: top[:1], TopCategories: top[:1], Months: []analytics.MonthSpend{{Month: "2027-01", Total: 5}}, BusiestMonth: "2027-01"})
-	render(t, r)
+	_, pdf := render(t, r)
+	if path := os.Getenv("RECAP_PDF_LONG"); path != "" {
+		require.NoError(t, os.WriteFile(path, pdf, 0o600))
+	}
 }
 
 func TestWording(t *testing.T) {
