@@ -129,6 +129,7 @@ func TestRenderManyRowsAndOddNames(t *testing.T) {
 	}
 	r.Spend = append(r.Spend, analytics.Spend{Currency: "USD", Amount: analytics.Amount{Total: 5},
 		TopItems: top[:1], TopCategories: top[:1], Months: []analytics.MonthSpend{{Month: "2027-01", Total: 5}}, BusiestMonth: "2027-01"})
+	r.Spend[0].Trend = trend(1234567.5, 1000, "", 0)
 	_, pdf := render(t, r)
 	if path := os.Getenv("RECAP_PDF_LONG"); path != "" {
 		require.NoError(t, os.WriteFile(path, pdf, 0o600))

@@ -242,34 +242,50 @@ type cell struct {
 	color  rgb
 }
 
-// table draws a bordered table in the middle of the page and returns how many rows didn't fit.
+// table draws a framed table in the middle of the page and returns how many rows didn't fit.
 func (d *deck) table(columns []column, rows [][]cell) int {
-	const top, bottom, padding, maxTableRows = 30.0, 158.0, 4.0, 14
+	const top, bottom, radius, maxTableRows = 30.0, 158.0, 3.0, 14
 	shown := rows[:min(len(rows), maxTableRows)]
-	height := min(14, (bottom-top)/float64(len(shown)+1))
-	size := min(14, height*1.3)
+	height := min(18, (bottom-top)/float64(len(shown)+1))
+	size := min(16, height*1.25)
+	padding := min(6, height*0.4)
 
 	width := 0.0
 	for _, c := range columns {
 		width += c.width
 	}
 	left := (pageWidth - width) / 2
-	y := top + (bottom-top-height*float64(len(shown)+1))/2
+	total := height * float64(len(shown)+1)
+	y := top + (bottom-top-total)/2
 
-	header := make([]cell, len(columns))
-	for i, c := range columns {
-		header[i] = cell{text: c.title, weight: bold, color: white}
-	}
-	d.bar(left, y, width, height, blue)
-	for _, row := range append([][]cell{header}, shown...) {
+	line := func(cells []cell, size float64) {
 		x := left
 		for i, c := range columns {
-			d.outline(x, y, c.width+hairline, height+hairline)
-			d.text(x+padding, y+(height-lineHeight(size))/2, c.width-2*padding, row[i].text, style{row[i].weight, size, row[i].color, c.align})
+			inner := c.width - 2*padding
+			size := size
+			if c.align == "R" { // a figure is never cut short
+				size = d.fit(cells[i].text, cells[i].weight, inner, size, 6)
+			}
+			d.text(x+padding, y+(height-lineHeight(size))/2, inner, cells[i].text, style{cells[i].weight, size, cells[i].color, c.align})
 			x += c.width
 		}
 		y += height
 	}
+
+	frameY := y
+	d.roundedTop(left, y, width, height, radius, blue)
+	header := make([]cell, len(columns))
+	for i, c := range columns {
+		header[i] = cell{text: c.title, weight: bold, color: white}
+	}
+	line(header, size*0.8)
+	for i, row := range shown {
+		if i > 0 {
+			d.bar(left, y, width, hairline, paleBlue)
+		}
+		line(row, size)
+	}
+	d.frame(left, frameY, width, total, radius)
 	return len(rows) - len(shown)
 }
 
@@ -286,7 +302,7 @@ func (d *deck) byCategory(title, valueTitle string, pairs []pair) {
 	for i, p := range pairs {
 		rows[i] = []cell{{text: p.category}, {text: p.item, weight: bold}, {text: p.value}}
 	}
-	if more := d.table([]column{{"Category", 75, "L"}, {"Item", 110, "L"}, {valueTitle, 55, "R"}}, rows); more > 0 {
+	if more := d.table([]column{{"Category", 90, "L"}, {"Item", 120, "L"}, {valueTitle, 70, "R"}}, rows); more > 0 {
 		d.footnote(fmt.Sprintf("And %d more %s.", more, plural(more, "category", "categories")))
 	}
 }
@@ -362,13 +378,13 @@ func (d *deck) trends() {
 			fact("Total spend", "All items", *s.Trend, amount)
 		}
 		if m := s.CategoryMovers; m != nil {
-			add("Category that grew most", m.Up, amount)
-			add("Category that shrank most", m.Down, amount)
+			add("Top spend rise", m.Up, amount)
+			add("Top spend drop", m.Down, amount)
 		}
 	}
 	if m := d.recap.Consumption.Movers; m != nil {
-		add("Consumption that rose most", m.Up, number)
-		add("Consumption that fell most", m.Down, number)
+		add("Top use rise", m.Up, number)
+		add("Top use drop", m.Down, number)
 	}
 	if len(rows) == 0 {
 		return
@@ -376,7 +392,7 @@ func (d *deck) trends() {
 
 	d.page()
 	d.text(margin, 16, 280, fmt.Sprintf("Compared with %d", d.recap.Year-1), style{bold, 14, black, "L"})
-	d.table([]column{{"", 80, "L"}, {"Name", 80, "L"}, {strconv.Itoa(d.recap.Year - 1), 45, "R"}, {strconv.Itoa(d.recap.Year), 45, "R"}, {"Change", 30, "R"}}, rows)
+	d.table([]column{{"", 60, "L"}, {"Name", 68, "L"}, {strconv.Itoa(d.recap.Year - 1), 57, "R"}, {strconv.Itoa(d.recap.Year), 57, "R"}, {"Change", 38, "R"}}, rows)
 	d.footnote(d.comparedNote())
 }
 

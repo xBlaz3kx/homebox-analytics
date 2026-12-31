@@ -35,8 +35,10 @@ var (
 	white = rgb{255, 255, 255}
 	black = rgb{0, 0, 0}
 	blue  = rgb{29, 78, 216}
-	green = rgb{21, 128, 61}
-	red   = rgb{200, 30, 30}
+	// paleBlue separates table rows.
+	paleBlue = rgb{191, 208, 250}
+	green    = rgb{21, 128, 61}
+	red      = rgb{200, 30, 30}
 )
 
 const hairline = 0.25
@@ -81,6 +83,18 @@ func (c *canvas) outline(x, y, w, h float64) {
 	c.pdf.Rect(x+line/2, y+line/2, w-line, h-line, "D")
 }
 
+// roundedTop draws a bar with its upper corners rounded.
+func (c *canvas) roundedTop(x, y, w, h, radius float64, fill rgb) {
+	c.pdf.SetFillColor(fill.r, fill.g, fill.b)
+	c.pdf.RoundedRect(x, y, w, h, radius, "12", "F")
+}
+
+func (c *canvas) frame(x, y, w, h, radius float64) {
+	c.pdf.SetDrawColor(blue.r, blue.g, blue.b)
+	c.pdf.SetLineWidth(0.5)
+	c.pdf.RoundedRect(x, y, w, h, radius, "1234", "D")
+}
+
 func (c *canvas) rule(x, y, w float64) { c.bar(x, y, w, hairline, black) }
 
 // printable drops characters the font can't show, such as emoji.
@@ -118,15 +132,21 @@ func (c *canvas) text(x, y, w float64, s string, st style) {
 	c.pdf.CellFormat(w, lineHeight(st.size), s, "", 0, st.align+"M", false, 0, "")
 }
 
-// headline writes s as large as fits on one line, down to a minimum below which it is shortened.
-func (c *canvas) headline(x, y, w float64, s string, largest float64) {
-	size := largest
-	for ; size > 28; size -= 2 {
-		c.pdf.SetFont(font, bold, size)
-		if c.pdf.GetStringWidth(c.printable(s)) <= w {
-			break
+// fit returns the largest size up to largest at which s fits in w, or smallest if none does.
+func (c *canvas) fit(s, weight string, w, largest, smallest float64) float64 {
+	s = c.printable(s)
+	for size := largest; size > smallest; size-- {
+		c.pdf.SetFont(font, weight, size)
+		if c.pdf.GetStringWidth(s) <= w {
+			return size
 		}
 	}
+	return smallest
+}
+
+// headline writes s as large as fits on one line, down to a minimum below which it is shortened.
+func (c *canvas) headline(x, y, w float64, s string, largest float64) {
+	size := c.fit(s, bold, w, largest, 28)
 	// Anchored at the bottom, so the text below stays at the same distance.
 	c.text(x, y+lineHeight(largest)-lineHeight(size), w, s, style{bold, size, blue, "L"})
 }
