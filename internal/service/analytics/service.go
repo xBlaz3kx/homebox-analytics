@@ -92,7 +92,7 @@ func (s *Service) Series(ctx context.Context, q Query) (_ *Chart, err error) {
 			return nil, err
 		}
 		prices, skipped := comparable(purchases, chart.Currency, starts[0])
-		chart.Skipped = skipped
+		skipped.trace(span)
 		chart.Series = priceSeries(starts, items, prices, q)
 		span.SetAttributes(attribute.Int("buckets", len(starts)), attribute.Int("series", len(chart.Series)))
 		return chart, nil

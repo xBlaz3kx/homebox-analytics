@@ -592,7 +592,6 @@ components:
         to: { type: string, format: date-time }
         timezone: { type: string }
         currency: { type: string, description: Only for the price metrics }
-        skipped: { $ref: '#/components/schemas/Skipped' }
         series:
           type: array
           items:
