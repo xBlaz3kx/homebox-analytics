@@ -40,12 +40,18 @@ func Connect(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-// Migrate applies all pending migrations.
+// Migrate applies all pending migrations of the analytics service.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
+	return MigrateFS(ctx, pool, mustSub(migrations, "migrations"), goose.DefaultTablename)
+}
+
+// MigrateFS applies the pending migrations in fsys. Services that share a database each need their
+// own versionTable.
+func MigrateFS(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS, versionTable string) error {
 	db := stdlib.OpenDBFromPool(pool)
 	defer func() { _ = db.Close() }()
 
-	provider, err := goose.NewProvider(goose.DialectPostgres, db, mustSub(migrations, "migrations"))
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, fsys, goose.WithTableName(versionTable))
 	if err != nil {
 		return fmt.Errorf("create migration provider: %w", err)
 	}

@@ -46,6 +46,7 @@ See [docs/deployment.md](docs/deployment.md) for configuration options and image
 - [Deployment](docs/deployment.md): production setup and configuration
 - [API](docs/api.md): endpoints and the OpenAPI contract
 - [MCP server](docs/mcp.md): connecting AI assistants and the available tools
+- [Product search](docs/products.md): an optional second service that searches products from several sources
 - [Architecture](docs/architecture.md): components, storage, matching and sync in detail
 - [Development](docs/development.md): running locally, tests and tooling
 
