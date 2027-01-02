@@ -1,0 +1,50 @@
+# Product search service. Any key can be set with an env var, e.g. HBP_POSTGRES_DSN for postgres.dsn.
+http:
+  address: ":8080"
+
+postgres:
+  # May be the analytics service's database: the tables and migrations don't overlap.
+  dsn: "postgres://homebox:homebox@postgres:5432/homebox_analytics?sslmode=disable"
+
+qdrant:
+  host: "qdrant"
+  port: 6334
+  collection: "products"
+
+embeddings:
+  base_url: "http://ollama:11434/v1"
+  model: "nomic-embed-text"
+
+# Homebox items as a source. Leave url empty to go without.
+homebox:
+  url: "http://homebox:7745"
+  api_key: ""
+  username: ""
+  password: ""
+  # Custom fields whose values are product codes.
+  code_fields: ["EAN", "UPC", "Barcode", "GTIN", "SKU"]
+
+# Looks up barcodes that no source has in the public Open Food Facts databases and keeps the result.
+# This sends the scanned barcode to world.openfoodfacts.org.
+openfoodfacts:
+  enabled: true
+  # Email address or URL sent along, as Open Food Facts asks of its users.
+  contact: ""
+
+# How often Homebox is read and the search index is checked.
+sync:
+  interval: 10m
+
+# Number of products a search returns: without a limit parameter, and at most.
+search:
+  default_limit: 5
+  max_limit: 50
+
+# When a text match is confident: minimum similarity, and lead over the runner-up.
+matching:
+  min_similarity: 0.75
+  min_margin: 0.03
+
+observability:
+  enabled: false
+  endpoint: "otel-lgtm:4317"

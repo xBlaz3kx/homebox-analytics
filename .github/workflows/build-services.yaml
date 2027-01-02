@@ -41,3 +41,14 @@ jobs:
       docker_repository: homebox-analytics
       dockerfile: "./build/service/Dockerfile"
 
+  build-products:
+    permissions:
+      contents: read
+      packages: write
+    name: "Build and Push product search"
+    uses: ./.github/workflows/build.yaml
+    with:
+      service: homebox-products
+      push: ${{ github.event_name != 'pull_request' }}
+      docker_repository: homebox-products
+      dockerfile: "./build/products/Dockerfile"

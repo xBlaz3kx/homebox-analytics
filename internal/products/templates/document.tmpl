@@ -1,0 +1,11 @@
+{{- .Name }}
+{{- with .Brand }}
+Brand: {{ . }}{{ end }}
+{{- with .Size }}
+Size: {{ . }}{{ end }}
+{{- with .OtherNames }}
+Also: {{ join . ", " }}{{ end }}
+{{- with .Categories }}
+Categories: {{ join . ", " }}{{ end }}
+{{- with .Description }}
+{{ . }}{{ end }}

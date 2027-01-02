@@ -38,6 +38,39 @@ services:
         condition: service_completed_successfully
         required: false
 
+  # Product search across sources. Only runs with the "products" profile.
+  products:
+    image: ghcr.io/xblaz3kx/homebox-products:${HBP_IMAGE_TAG:-latest}
+    profiles: ["products"]
+    restart: unless-stopped
+    ports:
+      - "${HBP_PORT:-8082}:8080"
+    environment:
+      HBP_HOMEBOX_URL: ${HBA_HOMEBOX_URL}
+      HBP_HOMEBOX_API_KEY: ${HBA_HOMEBOX_API_KEY:-}
+      HBP_HOMEBOX_USERNAME: ${HBA_HOMEBOX_USERNAME:-}
+      HBP_HOMEBOX_PASSWORD: ${HBA_HOMEBOX_PASSWORD:-}
+      HBP_HOMEBOX_CODE_FIELDS: ${HBA_HOMEBOX_CODE_FIELDS:-EAN,UPC,Barcode,GTIN,SKU}
+      HBP_POSTGRES_DSN: postgres://homebox:${POSTGRES_PASSWORD}@postgres:5432/homebox_analytics?sslmode=disable
+      HBP_QDRANT_HOST: qdrant
+      HBP_EMBEDDINGS_BASE_URL: ${HBA_EMBEDDINGS_BASE_URL:-http://ollama:11434/v1}
+      HBP_EMBEDDINGS_API_KEY: ${HBA_EMBEDDINGS_API_KEY:-}
+      HBP_EMBEDDINGS_MODEL: ${HBA_EMBEDDINGS_MODEL:-nomic-embed-text}
+      HBP_OPENFOODFACTS_ENABLED: ${HBP_OPENFOODFACTS_ENABLED:-true}
+      HBP_OPENFOODFACTS_CONTACT: ${HBP_OPENFOODFACTS_CONTACT:-}
+      HBP_OBSERVABILITY_ENABLED: ${HBA_OBSERVABILITY_ENABLED:-false}
+      HBP_OBSERVABILITY_ENDPOINT: ${HBA_OBSERVABILITY_ENDPOINT:-}
+      HBP_OBSERVABILITY_PROTOCOL: ${HBA_OBSERVABILITY_PROTOCOL:-grpc}
+      HBP_OBSERVABILITY_ENVIRONMENT: ${HBA_OBSERVABILITY_ENVIRONMENT:-production}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+      ollama-pull:
+        condition: service_completed_successfully
+        required: false
+
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped

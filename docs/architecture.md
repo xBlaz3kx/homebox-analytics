@@ -12,7 +12,7 @@ internal/pkg/               reusable, domain-agnostic
   barcode                   GTIN normalization (EAN-8/13, UPC-A/E, GTIN-14) and code cleanup
   database                  pgx pool (OTel traced) + embedded goose migrations
   observability             OTel traces/metrics/logs over OTLP, zap bridge
-internal/service/           domain
+internal/service/           domain of the analytics service
   catalog                   matching, code links, Homebox -> Qdrant sync
   ledger                    events, reconciliation, quantity push to Homebox
   analytics                 chart queries
@@ -20,6 +20,8 @@ internal/service/           domain
   api                       HTTP handlers
   mcp                       MCP servers (Streamable HTTP): inventory at /mcp, Homebox editing at
                             /mcp/homebox; tool descriptions in templates/ and templates/homebox/
+cmd/products, internal/products
+                            the product search service, see products.md
 ```
 
 ## Storage

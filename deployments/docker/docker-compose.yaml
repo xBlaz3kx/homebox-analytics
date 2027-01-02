@@ -25,6 +25,32 @@ services:
       ollama-pull:
         condition: service_completed_successfully
 
+  # Product search across sources: docker compose --profile products up
+  products:
+    container_name: homebox-products
+    profiles: ["products"]
+    restart: on-failure
+    image: homebox-products:latest
+    build:
+      context: ../..
+      dockerfile: ./build/products/Dockerfile
+    command: ["--config", "/etc/homebox-products/config.yaml"]
+    environment:
+      - HBP_HOMEBOX_API_KEY=${HBA_HOMEBOX_API_KEY:-}
+      - HBP_HOMEBOX_USERNAME=${HBA_HOMEBOX_USERNAME:-}
+      - HBP_HOMEBOX_PASSWORD=${HBA_HOMEBOX_PASSWORD:-}
+    ports:
+      - "8082:8080"
+    volumes:
+      - ../../config/products.config.yaml:/etc/homebox-products/config.yaml:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+      ollama-pull:
+        condition: service_completed_successfully
+
   postgres:
     image: postgres:17-alpine
     environment:

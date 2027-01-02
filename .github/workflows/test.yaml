@@ -51,4 +51,4 @@ jobs:
       - name: Install dependencies and run tests
         run: |
           go mod download
-          go test -v -tags integration -run 'TestEndToEnd' ./internal/service/ -coverpkg=./... -coverprofile=integration_coverage.out
+          go test -v -tags integration -run 'TestEndToEnd' ./internal/service/ ./internal/products/ -coverpkg=./... -coverprofile=integration_coverage.out

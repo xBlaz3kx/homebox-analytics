@@ -20,7 +20,7 @@ curl localhost:8080/readyz
 
 ```bash
 go test ./...                                                   # unit tests
-go test -tags integration -run TestEndToEnd ./internal/service/ # Postgres + Qdrant via testcontainers
+go test -tags integration -run TestEndToEnd ./internal/service/ ./internal/products/ # Postgres + Qdrant via testcontainers
 golangci-lint run ./...
-mockery                                                         # regenerate mocks (internal/service/*/mocks)
+mockery                                                         # regenerate mocks (internal/service/*/mocks, internal/products/mocks)
 ```
